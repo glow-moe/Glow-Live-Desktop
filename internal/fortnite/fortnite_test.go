@@ -133,14 +133,46 @@ func TestDiedWhileOthersPlayOn(t *testing.T) {
 	}
 }
 
-// Last one standing: no death screen, "1 Left", a win.
+// A win: the game's own flag, then the death screen it shows everyone at the
+// end. "1 Left" on the line doesn't matter either way.
 func TestLastOneStanding(t *testing.T) {
 	var s State
 	s.feed(strings.NewReader(match))
 	s.feed(strings.NewReader(`[2026.10.30-19.18.00:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Fortnite OG Zero Solo - 1 Left]
+[2026.11.23-21.35.22:735][361]LogFortPostScreen: [3cdb]  Blocked by HUDContext:  ShouldDisplayEliminationScreen 1  GetLocalPlayerHasWinningPlacement 1
+[2026.11.23-21.35.22:764][361]LogFortHUDContext: VeryVerbose: [34c8] Entering cursor mode (Show Death Spectator Menu)
 [2026.10.30-19.18.55:799][267]LogLoad: LoadMap: /Game/Maps/Frontend?closed
 `))
-	if s.Last == nil || s.Last.Died || s.Last.Left != 1 {
+	if s.Last == nil || !s.Last.Won || s.Last.Died || s.Last.Left != 1 {
+		t.Fatalf("last: %+v", s.Last)
+	}
+}
+
+// Squads: you go down, your team wins it (a real match, 2026-11-23). That's
+// your Victory Royale too.
+func TestSquadWinsAfterYouDie(t *testing.T) {
+	var s State
+	s.feed(strings.NewReader(match))
+	s.feed(strings.NewReader(`[2026.10.30-19.17.40:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Battle Royale Zero Unranked Squad - 9 Left]
+[2026.11.23-21.30.00:000][100]LogFortHUDContext: VeryVerbose: [34c8] Entering cursor mode (Show Death Spectator Menu)
+[2026.10.30-19.18.00:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Battle Royale Zero Unranked Squad - 2 Left]
+[2026.11.23-21.35.23:143][445]LogFort: ClientSendEndBattleRoyaleMatchForPlayer_Implementation: 1
+[2026.10.30-19.18.55:799][267]LogLoad: LoadMap: /Game/Maps/Frontend?closed
+`))
+	if s.Last == nil || !s.Last.Won || !s.Last.Died || s.Last.Left != 1 {
+		t.Fatalf("last: %+v", s.Last)
+	}
+}
+
+// "1 Left" with no word from the game: not a win.
+func TestOneLeftAloneIsNoWin(t *testing.T) {
+	var s State
+	s.feed(strings.NewReader(match))
+	s.feed(strings.NewReader(`[2026.10.30-19.18.00:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Fortnite OG Zero Solo - 1 Left]
+[2026.11.28-16.41.02:912][408]LogFort: ClientSendEndBattleRoyaleMatchForPlayer_Implementation: 0
+[2026.10.30-19.18.55:799][267]LogLoad: LoadMap: /Game/Maps/Frontend?closed
+`))
+	if s.Last == nil || s.Last.Won {
 		t.Fatalf("last: %+v", s.Last)
 	}
 }

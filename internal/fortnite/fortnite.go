@@ -31,6 +31,7 @@ type State struct {
 	JoinedAt time.Time  // when the match loaded
 	Last     *Final     // the match before, once you're back in the lobby
 	Died     bool       // you were eliminated in this match (the death screen showed)
+	Won      bool       // Fortnite says you (or your team) got the Victory Royale
 	diedLeft int        // players left on the status line when you went out
 	Loadout  Loadout    // what you have equipped
 	Name     string     // your Epic display name (glow.moe looks up public stats by it)
@@ -79,9 +80,12 @@ type Final struct {
 	Playlist string
 	Status   string
 	Left     int
-	// Died: you were eliminated. The status line keeps counting while you
-	// spectate, so "1 Left" alone isn't a win; Left is then the count when you
-	// went out.
+	// Won: the game's own word that you or your team won ("winning placement"),
+	// so a squad that wins after you went down counts too. The status line
+	// keeps counting while you spectate, so "1 Left" alone says nothing.
+	Won bool
+	// Died: you were eliminated before the end; Left is then the count when
+	// you went out.
 	Died     bool
 	JoinedAt time.Time
 	EndedAt  time.Time
@@ -143,30 +147,38 @@ func (s *State) feed(r io.Reader) {
 			if strings.Contains(path, "/Game/Maps/Frontend") {
 				// Back in the lobby: the match (if any) is over.
 				if s.InMatch {
-					f := &Final{Playlist: s.Playlist, Status: s.Status, Died: s.Died, JoinedAt: s.JoinedAt, EndedAt: stamp(line)}
+					f := &Final{Playlist: s.Playlist, Status: s.Status, Won: s.Won, Died: s.Died, JoinedAt: s.JoinedAt, EndedAt: stamp(line)}
 					if m := leftRe.FindStringSubmatch(s.Status); m != nil {
 						f.Left, _ = strconv.Atoi(m[1])
 					}
-					if s.Died {
+					switch {
+					case s.Won:
+						f.Left = 1 // first, whatever the line says (a squad shows its players)
+					case s.Died:
 						// Out with someone still standing: never first.
 						f.Left = max(s.diedLeft, 2)
 					}
 					s.Last = f
 				}
 				s.InMatch, s.Map, s.Playlist, s.Phase, s.JoinedAt = false, "", "", "", time.Time{}
-				s.Died, s.diedLeft = false, 0
+				s.Died, s.Won, s.diedLeft = false, false, 0
 				s.Stw = StwRun{}
 				continue
 			}
 			// "<server>:<port>/<plugin>/<map>": a match. The server stays here.
 			if i := strings.IndexByte(path, '/'); i > 0 && strings.Contains(path[:i], ":") {
 				s.InMatch, s.Map, s.Playlist, s.Phase, s.JoinedAt = true, filepath.Base(path[i:]), "", "", stamp(line)
-				s.Died, s.diedLeft = false, 0
+				s.Died, s.Won, s.diedLeft = false, false, 0
 				s.stwStart(path[i:])
 			}
 			continue
 		}
-		if s.InMatch && !s.Died && (strings.Contains(line, "(Show Death Spectator Menu)") || strings.Contains(line, "leaf-most node [FortEliminationScreen_C")) {
+		if s.InMatch && (strings.Contains(line, "GetLocalPlayerHasWinningPlacement 1") || strings.Contains(line, "ClientSendEndBattleRoyaleMatchForPlayer_Implementation: 1")) {
+			s.Won = true
+			continue
+		}
+		// The death screen also shows once a match is over, so only before then.
+		if s.InMatch && !s.Died && !s.Won && s.Phase != "EndGame" && (strings.Contains(line, "(Show Death Spectator Menu)") || strings.Contains(line, "leaf-most node [FortEliminationScreen_C")) {
 			s.Died = true
 			if m := leftRe.FindStringSubmatch(s.Status); m != nil {
 				s.diedLeft, _ = strconv.Atoi(m[1])
