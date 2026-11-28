@@ -111,6 +111,7 @@ type fortniteFinal struct {
 	Playlist  string `json:"playlist,omitempty"`
 	Status    string `json:"status,omitempty"`
 	Left      int    `json:"left,omitempty"`
+	Died      bool   `json:"died"` // always sent: the site counts a win only on an explicit false
 	StartedAt int64  `json:"startedAt,omitempty"`
 	EndedAt   int64  `json:"endedAt,omitempty"`
 }
@@ -132,7 +133,7 @@ func fortnitePayload(f fortnite.State) fortniteSnap {
 	}
 	p.Stw = stwPayload(f)
 	if l := f.Last; l != nil {
-		p.Last = &fortniteFinal{Playlist: l.Playlist, Status: l.Status, Left: l.Left, StartedAt: ms(l.JoinedAt), EndedAt: ms(l.EndedAt)}
+		p.Last = &fortniteFinal{Playlist: l.Playlist, Status: l.Status, Left: l.Left, Died: l.Died, StartedAt: ms(l.JoinedAt), EndedAt: ms(l.EndedAt)}
 	}
 	return p
 }

@@ -113,3 +113,34 @@ func TestParty(t *testing.T) {
 		t.Fatalf("ids: others %v, me %q", got, s.ID)
 	}
 }
+
+// Out in the final four, then spectating until the winner: the status line
+// reaches "1 Left" but that's the winner's, not yours (a real match, 2026-11-28).
+func TestDiedWhileOthersPlayOn(t *testing.T) {
+	var s State
+	s.feed(strings.NewReader(match))
+	s.feed(strings.NewReader(`[2026.10.30-19.17.40:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Fortnite OG Zero Solo - 4 Left]
+[2026.11.28-16.41.02:835][408]LogFortHUDContext: VeryVerbose: [34c8] Entering cursor mode (Show Death Spectator Menu)
+[2026.11.28-16.41.02:939][408]LogUIActionRouter: Display: Applying input config for leaf-most node [FortEliminationScreen_C_2147482646]
+[2026.10.30-19.18.00:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Fortnite OG Zero Solo - 1 Left]
+[2026.10.30-19.18.55:799][267]LogLoad: LoadMap: /Game/Maps/Frontend?closed
+`))
+	if s.Last == nil || !s.Last.Died || s.Last.Left != 4 {
+		t.Fatalf("last: %+v", s.Last)
+	}
+	if s.Died {
+		t.Fatal("the next match starts alive")
+	}
+}
+
+// Last one standing: no death screen, "1 Left", a win.
+func TestLastOneStanding(t *testing.T) {
+	var s State
+	s.feed(strings.NewReader(match))
+	s.feed(strings.NewReader(`[2026.10.30-19.18.00:000][100]LogEOSPresence: Updating Presence to [Online] RichText=[Fortnite OG Zero Solo - 1 Left]
+[2026.10.30-19.18.55:799][267]LogLoad: LoadMap: /Game/Maps/Frontend?closed
+`))
+	if s.Last == nil || s.Last.Died || s.Last.Left != 1 {
+		t.Fatalf("last: %+v", s.Last)
+	}
+}
