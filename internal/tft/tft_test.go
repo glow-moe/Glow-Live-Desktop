@@ -224,3 +224,26 @@ func TestArtName(t *testing.T) {
 		}
 	}
 }
+
+func TestSet19UnitLines(t *testing.T) {
+	var s State
+	s.feed(strings.NewReader(strings.Join([]string{
+		"[2026.12.04-13.59.10:599][118]TFT: [Client] TFTLobbySubsystem_2147482221: Entering LobbyState[ETFTLobbyState::InGame]",
+		"[2026.12.04-14.07.18:229][222]TFT: [Client] TFTAudioEventSubsystem: Trigger[Audio.Event.VO.Unit.Purchase] Actor[TFTCharacter_2147342554 {DA_Neeko19}] Plays Event[A_VO_Neeko19_Purchase_Cue] with Interrupt Channel [AC_VO_Action_Shop]",
+		"[2026.12.04-14.07.21:679][429]TFT: [Client] TFTAudioEventSubsystem: Actor[TFTCharacter_2147342447 {DA_Katarina19}] and Event[Audio.Event.VO.Unit.Purchase] was blocked by InterruptChannel[AC_VO_Action_Shop]",
+		"[2026.12.04-14.07.21:713][431]TFT: [Client] TFTAudioEventSubsystem: Trigger[Audio.Event.VO.Unit.StarUp.2Star] Actor[TFTCharacter_2147370788 {DA_Katarina19}] Plays Event[A_VO_Katarina19_StarUp_Cue] with Interrupt Channel [AC_VO_Action_Power]",
+		"[2026.12.04-14.07.37:947][405]TFT: [Client] TFTAudioEventSubsystem: Trigger[Audio.Event.VO.Unit.Purchase] Actor[TFTCharacter_2147378263 {DA_RenataGlasc19}] Plays Event[A_VO_Renata19_Purchase_Cue] with Interrupt Channel [AC_VO_Basic]",
+		// Not a purchase or a star up: doesn't count.
+		"[2026.12.04-14.07.35:297][246]TFT: [Client] TFTAudioEventSubsystem: Trigger[Audio.Event.VO.Unit.Spell] Actor[TFTCharacter_2147386689 {DA_Kayn19}] Plays Event[A_VO_Kayn19_Spell_Cue] with Interrupt Channel [AC_VO_Basic]",
+	}, "\n")))
+	if s.Set != 19 {
+		t.Fatalf("set %d", s.Set)
+	}
+	got := map[string]int{}
+	for _, u := range s.Units {
+		got[u.Champ] = u.Stars
+	}
+	if len(got) != 3 || got["Neeko"] != 1 || got["Katarina"] != 2 || got["RenataGlasc"] != 1 {
+		t.Fatalf("units %+v", s.Units)
+	}
+}

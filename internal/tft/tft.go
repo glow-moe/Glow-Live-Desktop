@@ -80,7 +80,8 @@ var (
 	tsRe    = regexp.MustCompile(`^\[(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2}):(\d{3})\]`)
 	lobbyRe = regexp.MustCompile(`Entering LobbyState\[ETFTLobbyState::([A-Za-z]+)\]`)
 	queueRe = regexp.MustCompile(`ActiveQueueId=\[(\d{1,5})\]`)
-	actorRe = regexp.MustCompile(`\{DA_(\d{1,2})_([A-Z][A-Za-z0-9]{1,30})`)
+	// "{DA_18_Varus" up to Set 18, "{DA_Neeko19}" / "{DA_RenataGlasc19}" from Set 19.
+	actorRe = regexp.MustCompile(`\{DA_(?:(\d{1,2})_([A-Z][A-Za-z0-9]{1,30})|([A-Z][A-Za-z]{1,30}?)(\d{1,2})[_}])`)
 	starRe  = regexp.MustCompile(`VO\.Unit\.StarUp\.(\d)Star`)
 	modeRe  = regexp.MustCompile(`queueId_(\d{1,5})`)
 	// Only lobby lines ("[Standalone]"): in a game every player's Little
@@ -155,6 +156,9 @@ func (s *State) sound(line string) {
 	a := actorRe.FindStringSubmatch(line)
 	if a == nil {
 		return
+	}
+	if a[3] != "" {
+		a = []string{a[0], a[4], a[3]}
 	}
 	if set, _ := strconv.Atoi(a[1]); set > 0 {
 		s.Set = set
