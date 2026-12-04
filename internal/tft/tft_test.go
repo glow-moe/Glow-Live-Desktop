@@ -188,3 +188,39 @@ func TestEndOfGameFile(t *testing.T) {
 		}
 	}
 }
+
+func TestSet19EquippedCompanion(t *testing.T) {
+	setCompanionsForTest(map[string]string{
+		"138b870c-cd50-41eb-9409-3c405a5c487a": "ChibiAhri_Base_Classic_Tier1",
+		"5897ad9f-4665-4372-8f3e-6c878adb8918": "TFT_Avatar_Blue",
+	})
+	var s State
+	s.feed(strings.NewReader(strings.Join([]string{
+		"[2026.12.04-13.46.44:676][ 51]TFT: [Standalone] TFTLoadoutsSubsystem_2147482129: Successfully equipped [5897ad9f-4665-4372-8f3e-6c878adb8918] in [COMPANION_SLOT] slot",
+		"[2026.12.04-13.48.20:951][378]TFT: [Standalone] TFTLoadoutsSubsystem_2147482129: Successfully equipped [138b870c-cd50-41eb-9409-3c405a5c487a] in [COMPANION_SLOT] slot",
+	}, "\n")))
+	s.resolveCompanion()
+	if s.Companion != "ChibiAhri_Base_Classic_Tier1" {
+		t.Fatalf("got %q", s.Companion)
+	}
+	// An id the list doesn't have names nothing (the remembered one stands in).
+	var u State
+	u.feed(strings.NewReader("TFT: [Standalone] TFTLoadoutsSubsystem_1: Successfully equipped [00000000-0000-0000-0000-000000000000] in [COMPANION_SLOT] slot"))
+	u.resolveCompanion()
+	if u.Companion != "" {
+		t.Fatalf("unknown id named %q", u.Companion)
+	}
+}
+
+func TestArtName(t *testing.T) {
+	for in, want := range map[string]string{
+		"/lol-game-data/assets/ASSETS/Loadouts/Companions/Tooltip_ChibiAhri_Base_Classic_Tier1.png": "ChibiAhri_Base_Classic_Tier1",
+		"/lol-game-data/assets/ASSETS/Loadouts/Companions/Tooltip_TFT_Avatar_Blue.png":              "TFT_Avatar_Blue",
+		"/x/evil name.png": "",
+		"":                 "",
+	} {
+		if got := artName(in); got != want {
+			t.Fatalf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

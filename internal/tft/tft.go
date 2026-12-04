@@ -66,6 +66,9 @@ type State struct {
 	// Your Little Legend as the client names its art
 	// ("StyleTwoAhri_Base_Classic_Tier1"), seen in the lobby.
 	Companion string
+	// companionID is the Little Legend Set 19's client says it equipped (a
+	// content id), until companionArt names it: the latest of the two wins.
+	companionID string
 	// Your arena as its art is named ("Backstage_Day"), from the world that
 	// loads before a game starts; kept for later games, which load it silently.
 	Arena string
@@ -83,8 +86,10 @@ var (
 	// Only lobby lines ("[Standalone]"): in a game every player's Little
 	// Legend is on the map.
 	// "/Arena_Backstage/Day/SubLevels/...": the arena and its time of day.
-	arenaRe  = regexp.MustCompile(`/Arena_([A-Za-z0-9]{2,40})/([A-Za-z0-9]{1,30})/`)
-	petRe    = regexp.MustCompile(`\[Standalone\].*BP_Pet[A-Za-z0-9_]*_C_\d+ \{DA_([A-Za-z0-9]+_[A-Za-z0-9_]{1,80}_Tier\d)\}`)
+	arenaRe = regexp.MustCompile(`/Arena_([A-Za-z0-9]{2,40})/([A-Za-z0-9]{1,30})/`)
+	petRe   = regexp.MustCompile(`\[Standalone\].*BP_Pet[A-Za-z0-9_]*_C_\d+ \{DA_([A-Za-z0-9]+_[A-Za-z0-9_]{1,80}_Tier\d)\}`)
+	// Set 19: "TFTLoadoutsSubsystem_...: Successfully equipped [id] in [COMPANION_SLOT] slot".
+	equipRe  = regexp.MustCompile(`Successfully equipped \[([0-9a-fA-F-]{36})\] in \[COMPANION_SLOT\]`)
 	soundMod = "TFTAudioEventSubsystem"
 )
 
@@ -103,7 +108,11 @@ func (s *State) feed(r io.Reader) {
 			continue
 		}
 		if m := petRe.FindStringSubmatch(line); m != nil {
-			s.Companion = m[1]
+			s.Companion, s.companionID = m[1], ""
+			continue
+		}
+		if m := equipRe.FindStringSubmatch(line); m != nil {
+			s.Companion, s.companionID = "", strings.ToLower(m[1])
 			continue
 		}
 		// Only while a game loads: in one, opponents' arenas load too.
@@ -272,8 +281,17 @@ func recall() string {
 	return remembered
 }
 
-// petName is what a Little Legend's art name looks like ("StyleTwoAhri_Base_Classic_Tier1").
-var petName = regexp.MustCompile(`^[A-Za-z0-9]+_[A-Za-z0-9_]{1,80}_Tier\d$`)
+// petName is what a Little Legend's art name looks like
+// ("StyleTwoAhri_Base_Classic_Tier1", "TFT_Avatar_Blue").
+var petName = regexp.MustCompile(`^[A-Za-z0-9]+_[A-Za-z0-9_]{1,80}$`)
+
+// resolveCompanion names an equipped content id (Set 19) once the list has it;
+// until then the remembered one stands in (Current's recall).
+func (s *State) resolveCompanion() {
+	if s.Companion == "" && s.companionID != "" {
+		s.Companion = companionArt(s.companionID)
+	}
+}
 
 // Current is the TFT state, or ok=false when the game isn't open.
 func Current() (State, bool) {
@@ -298,11 +316,11 @@ func Current() (State, bool) {
 		// The Little Legend and the arena are written early (the lobby, the
 		// first game's load). When the first look started further in, read
 		// them from the head of the log, once per log.
-		if (state.Companion == "" || state.Arena == "") && !headRead {
+		if (state.Companion == "" && state.companionID == "" || state.Arena == "") && !headRead {
 			headRead = true
 			early := fromHead(p)
-			if state.Companion == "" {
-				state.Companion = early.Companion
+			if state.Companion == "" && state.companionID == "" {
+				state.Companion, state.companionID = early.Companion, early.companionID
 			}
 			if state.Arena == "" {
 				state.Arena = early.Arena
@@ -312,6 +330,7 @@ func Current() (State, bool) {
 	out := state
 	out.Units = append([]Unit(nil), state.Units...)
 	out.OpenedAt = opened
+	out.resolveCompanion()
 	if out.Companion != "" {
 		remember(out.Companion)
 	} else {
