@@ -98,3 +98,27 @@ func TestStwMapAndWaves(t *testing.T) {
 		t.Fatalf("wave: %+v", s.Stw)
 	}
 }
+
+func TestWarGamesIsNotAStormShieldDefense(t *testing.T) {
+	load := "[2026.12.05-13.31.40:414][181]LogLoad: LoadMap: 1.2.3.4:9095/STW_Zones/Maps/Zones/Outpost/Zone_Outpost_Plankerton_AD?x\n"
+	s := State{}
+	s.feed(strings.NewReader(load + "[2026.12.05-13.32.10:252][904]LogSubtitlesAndClosedCaptions: Display: QueueSubtitle: Welcome to Wargames, soldier!"))
+	if s.Stw.Mission != "War Games" {
+		t.Fatalf("welcome: %q", s.Stw.Mission)
+	}
+	// Results already read as a Storm Shield (a non-English client has no
+	// welcome line): the victory movie renames them.
+	s = State{}
+	s.feed(strings.NewReader(load))
+	s.StwLast = &StwResult{Map: s.Stw.Map, Mission: s.Stw.Mission}
+	s.feed(strings.NewReader("[2026.12.05-13.45.42:489][792]LogFortMovie: UFortMovieWidget::SetMediaSource(WargamesVictory)  SourceOpenSuccess 1"))
+	if s.StwLast.Mission != "War Games" || s.Stw.Mission != "War Games" {
+		t.Fatalf("victory: %q %q", s.StwLast.Mission, s.Stw.Mission)
+	}
+	// A real Storm Shield Defense stays one.
+	s = State{}
+	s.feed(strings.NewReader(load))
+	if s.Stw.Mission != "Storm Shield Defense" {
+		t.Fatalf("ssd: %q", s.Stw.Mission)
+	}
+}

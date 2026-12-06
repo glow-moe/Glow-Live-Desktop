@@ -15,7 +15,7 @@ import (
 // StwRun is the mission you're in.
 type StwRun struct {
 	Map     string // the zone's terrain ("Suburban"), "" at Homebase
-	Mission string // "Storm Shield Defense" when the map says so, else ""
+	Mission string // "Storm Shield Defense" when the map says so ("War Games" once the log says so), else ""
 	Wave    int    // the wave a Storm Shield Defense is on, 0 before or without waves
 	Medals  [3]StwMedal
 }
@@ -132,6 +132,19 @@ func (s *State) stwFeed(line string) bool {
 			return true
 		}
 		return false
+	}
+	// War Games is played on your Storm Shield's map, so the map alone reads
+	// as a Storm Shield Defense: its welcome line (as the mission starts) and
+	// its victory movie (after the results) say which it is. The movie comes
+	// after the results were read, so the finished mission is renamed too.
+	if wg, done := strings.Contains(line, "Welcome to Wargames"), strings.Contains(line, "SetMediaSource(Wargames"); wg || done {
+		if s.Stw.Mission == "Storm Shield Defense" {
+			s.Stw.Mission = "War Games"
+		}
+		if done && s.StwLast != nil && s.StwLast.Mission == "Storm Shield Defense" && s.StwLast.Map == s.Stw.Map {
+			s.StwLast.Mission = "War Games"
+		}
+		return true
 	}
 	if !s.InMatch {
 		return false
