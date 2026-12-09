@@ -109,7 +109,7 @@ func TestSplitcraftActivityText(t *testing.T) {
 	if a.Assets == nil || a.Assets.LargeImage != "https://splitcraft.net/api/skin/Melocet.png?size=256" || a.Assets.LargeText != "Melocet" || a.Assets.SmallImage != splitcraftImage {
 		t.Fatalf("assets = %+v", a.Assets)
 	}
-	if len(a.Buttons) != 2 || a.Buttons[0].Label != "View my Glow profile" || a.Buttons[0].URL != "https://glow.moe/melocet" || a.Buttons[1].Label != "Visit SplitCraft" {
+	if len(a.Buttons) != 2 || a.Buttons[0].Label != "Watch me live on Glow" || a.Buttons[0].URL != "https://glow.moe/melocet/splitcraft" || a.Buttons[1].Label != "Visit SplitCraft" {
 		t.Fatalf("buttons = %+v", a.Buttons)
 	}
 

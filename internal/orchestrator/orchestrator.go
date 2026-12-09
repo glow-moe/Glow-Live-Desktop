@@ -904,8 +904,10 @@ func splitcraftActivity(s splitSnap, username string) discord.Activity {
 		}
 		act.Timestamps = &discord.Timestamps{Start: start}
 	}
+	// Like the other games, the first button opens the live view of this game
+	// (glow.moe/<you>/splitcraft), not the profile.
 	if username != "" {
-		act.Buttons = append(act.Buttons, discord.Button{Label: "View my Glow profile", URL: "https://glow.moe/" + username})
+		act.Buttons = append(act.Buttons, discord.Button{Label: "Watch me live on Glow", URL: "https://glow.moe/" + username + "/splitcraft"})
 	}
 	act.Buttons = append(act.Buttons, discord.Button{Label: "Visit SplitCraft", URL: "https://splitcraft.net"})
 	return act
