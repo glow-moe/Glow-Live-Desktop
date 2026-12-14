@@ -142,6 +142,37 @@
       .clip .tag { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; margin-left: 5px; vertical-align: 1px; }
       .clip .tag.wait { background: #fff1d6; color: #9a6a00; }
       .clip .tag.up { background: #e6f7ee; color: #1f8a55; }
+      /* Settings in the big window: a side list, sections with switches. */
+      .sgrid { display: block; }
+      .snav { display: none; }
+      .ssec { margin-top: 14px; }
+      .ssec h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #b089c4; }
+      .ssec p { margin: 4px 0 6px; font-size: 11.5px; color: #9a7fa8; }
+      .srow { display: flex; align-items: center; gap: 12px; padding: 9px 10px; margin-top: 6px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; cursor: pointer; }
+      .srow .st { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .srow b { font-size: 12.5px; color: #2a1736; }
+      .srow small { font-size: 11px; color: #9a7fa8; }
+      .sact { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+      .sact .btn { margin-top: 0; width: auto; flex: 0 0 auto; padding: 8px 14px; }
+      .slink { display: inline-block; margin-top: 12px; font-size: 12px; font-weight: 800; color: #a24fc0; text-decoration: none; }
+      #s-games .grow { padding: 8px 10px; margin-top: 6px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; }
+      @media (min-width: 700px) {
+        .smodal .sgrid { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; height: calc(100% - 52px); }
+        .smodal .snav { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
+        .smodal .snav button { text-align: left; font: inherit; font-size: 13.5px; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 0; background: transparent; color: #9a7fa8; cursor: pointer; }
+        .smodal .snav button.on { background: #fdf3fa; color: #a24fc0; }
+        .smodal .sbody { overflow-y: auto; padding-right: 8px; max-width: 760px; }
+        .smodal .ssec { margin: 0 0 30px; }
+        .smodal .ssec h2 { font-size: 20px; text-transform: none; letter-spacing: 0; color: #2a1736; }
+        .smodal .ssec p { font-size: 13px; margin: 4px 0 12px; }
+        .smodal .srow { padding: 13px 16px; margin-top: 8px; }
+        .smodal .srow b { font-size: 14px; }
+        .smodal .srow small { font-size: 12.5px; }
+        .smodal #games-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+        .smodal #s-games .grow { margin-top: 0; padding: 11px 14px; }
+        .smodal #s-games .grow .name { font-size: 13px; }
+        .cmodal.smodal { overflow: hidden; }
+      }
       /* Big: the window grew to the middle of the screen for Clips. */
       .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
       .player video { width: min(100%, 1040px); max-height: calc(100% - 60px); aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
@@ -338,84 +369,95 @@
       </div>
     </div>
 
-    <!-- ── Settings ── -->
-    <div class="card hide" id="panel-settings">
-      <div class="row" style="margin-bottom:4px">
-        <button class="iconbtn" id="btn-back" title="Back">←</button>
+    <!-- ── Settings: a big window in the middle of the screen, like Clips ── -->
+    <div class="cmodal-bg hide" id="settings-bg"></div>
+    <div class="card cmodal smodal hide" id="panel-settings">
+      <div class="row" style="margin-bottom:6px">
+        <button class="iconbtn" id="btn-back" title="Close">←</button>
         <div class="uname" style="font-size:15px">Settings</div>
       </div>
+      <div class="sgrid">
+        <nav class="snav">
+          <button data-snav="s-discord" class="on">Discord</button>
+          <button data-snav="s-app">App</button>
+          <button data-snav="s-games">Games</button>
+          <button data-snav="s-help">Help</button>
+        </nav>
+        <div class="sbody" id="sbody">
+          <section class="ssec" id="s-discord">
+            <h2>Discord</h2>
+            <p>What your Discord status shows while the app runs.</p>
+            <label class="srow">
+              <span class="st"><b>Steam games</b><small>The Steam game you're playing</small></span>
+              <span class="sw"><input type="checkbox" id="steam-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>SplitCraft</b><small>Link your SplitCraft account on glow.moe first</small></span>
+              <span class="sw"><input type="checkbox" id="splitcraft-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Anime</b><small>The episode you're watching (needs the browser extension)</small></span>
+              <span class="sw"><input type="checkbox" id="anime-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Manga and webtoons</b><small>The chapter you're reading</small></span>
+              <span class="sw"><input type="checkbox" id="reading-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Music</b><small>The song you're listening to</small></span>
+              <span class="sw"><input type="checkbox" id="music-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Roblox</b><small>The Roblox game you're in, on your profile and Discord</small></span>
+              <span class="sw"><input type="checkbox" id="roblox-toggle" /><span></span></span>
+            </label>
+          </section>
 
-      <div class="sechead">Discord</div>
-      <label class="opt">
-        <input type="checkbox" id="steam-toggle" />
-        <span class="sub">Show Steam games on Discord</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="splitcraft-toggle" />
-        <span class="sub">Show SplitCraft on Discord (link your account on glow.moe first)</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="anime-toggle" />
-        <span class="sub">Show anime on Discord (needs the browser extension)</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="reading-toggle" />
-        <span class="sub">Show manga and webtoons you read on Discord</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="music-toggle" />
-        <span class="sub">Show the song you're listening to on Discord</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="roblox-toggle" />
-        <span class="sub">Show the Roblox game you're in on your profile and Discord</span>
-      </label>
+          <section class="ssec" id="s-app">
+            <h2>App</h2>
+            <p>How glow L!VE starts and keeps itself up to date.</p>
+            <label class="srow">
+              <span class="st"><b>Start with the computer</b><small>It opens when you sign in to Windows</small></span>
+              <span class="sw"><input type="checkbox" id="autostart-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Open in the tray</b><small>No window when it starts, just the tray icon</small></span>
+              <span class="sw"><input type="checkbox" id="hidden-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Tuck away when a game starts</b><small>The window goes to the tray while you play</small></span>
+              <span class="sw"><input type="checkbox" id="hidegame-toggle" /><span></span></span>
+            </label>
+            <label class="srow">
+              <span class="st"><b>Update on its own</b><small>A day after a release, never in the middle of a game</small></span>
+              <span class="sw"><input type="checkbox" id="autoupdate-toggle" /><span></span></span>
+            </label>
+            <div class="sact">
+              <button class="btn ghost" id="btn-check-update">Check for updates</button>
+              <span class="muted" id="check-update-msg"></span>
+            </div>
+          </section>
 
-      <div class="sechead">App</div>
-      <label class="opt">
-        <input type="checkbox" id="autostart-toggle" />
-        <span class="sub">Start with the computer</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="hidden-toggle" />
-        <span class="sub">Open in the tray</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="hidegame-toggle" />
-        <span class="sub">Tuck into the tray when a game starts</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="autoupdate-toggle" />
-        <span class="sub">Update on its own (a day after a release, never mid-game)</span>
-      </label>
-      <div class="row" style="margin-top:10px; gap:10px; flex-wrap:wrap">
-        <button class="btn ghost" id="btn-check-update" style="margin-top:0; flex:0 0 auto; width:auto; padding:8px 14px">Check for updates</button>
-        <span class="muted" id="check-update-msg"></span>
+          <section class="ssec" id="s-games">
+            <h2>Games</h2>
+            <p>Turn a game off to keep it off your profile and Discord.</p>
+            <div id="games-list"></div>
+            <div class="muted hide" id="games-empty">Play a Steam game and it shows up here.</div>
+          </section>
+
+          <section class="ssec" id="s-help">
+            <h2>Help</h2>
+            <p>Something off? Test the connection, or export the app's log and send it to us (Discord or a support ticket on glow.moe). Nothing private is in it.</p>
+            <div class="sact">
+              <button class="btn ghost" id="btn-diagnose">Test connection</button>
+              <button class="btn ghost" id="btn-export">Export logs</button>
+            </div>
+            <div class="checks" id="checks"></div>
+            <div class="muted" id="export-msg" style="margin-top:6px"></div>
+            <a href="#" id="settings-link" class="slink">Stream delay and name masking are on glow.moe → L!VE ↗</a>
+          </section>
+        </div>
       </div>
-
-      <div class="sechead">Games</div>
-      <div class="muted" style="margin-bottom:8px">
-        Turn a game off to keep it off your profile and Discord.
-      </div>
-      <div id="games-list"></div>
-      <div class="muted hide" id="games-empty">Play a Steam game and it shows up here.</div>
-
-      <div class="sechead">Help</div>
-      <div class="muted" style="margin-bottom:8px">
-        Something off? Test the connection, or export the app's log and send it to us
-        (Discord or a support ticket on glow.moe). Nothing private is in it.
-      </div>
-      <div class="row" style="gap:10px; flex-wrap:wrap">
-        <button class="btn ghost" id="btn-diagnose" style="margin-top:0; flex:0 0 auto; width:auto; padding:8px 14px">Test connection</button>
-        <button class="btn ghost" id="btn-export" style="margin-top:0; flex:0 0 auto; width:auto; padding:8px 14px">Export logs</button>
-      </div>
-      <div class="checks" id="checks"></div>
-      <div class="muted" id="export-msg" style="margin-top:6px"></div>
-
-      <div class="sechead">On the site</div>
-      <a href="#" id="settings-link" class="foot" style="display:block; margin-top:2px; text-align:left">
-        Stream delay and name masking are on glow.moe → L!VE ↗
-      </a>
     </div>
 
     <script>
@@ -483,20 +525,52 @@
       let clipsOpen = false;
       function applyView(linked) {
         $("panel-link").classList.toggle("hide", linked);
-        $("panel-live").classList.toggle("hide", !linked || settingsOpen);
+        $("panel-live").classList.toggle("hide", !linked);
         $("panel-settings").classList.toggle("hide", !linked || !settingsOpen);
+        $("settings-bg").classList.toggle("hide", !linked || !settingsOpen);
         $("panel-clips").classList.toggle("hide", !linked || !clipsOpen);
         $("clips-bg").classList.toggle("hide", !linked || !clipsOpen);
       }
+      // Settings and Clips open big in the middle of the screen; closing
+      // them puts the window back in its corner.
+      const bigWindow = (on) => api("window", { big: on });
       $("btn-settings").onclick = () => {
         settingsOpen = true;
+        clipsOpen = false;
         applyView(true);
+        bigWindow(true);
         renderGames();
       };
-      $("btn-back").onclick = () => {
+      const closeSettings = () => {
         settingsOpen = false;
         applyView(true);
+        bigWindow(false);
       };
+      $("btn-back").onclick = closeSettings;
+      $("settings-bg").onclick = closeSettings;
+      // The side list: jump to a section, and light the one in view.
+      let navPick = 0; // the side list was just clicked: its pick stays lit while it scrolls
+      const lightNav = (id) => {
+        for (const b of document.querySelectorAll("[data-snav]")) b.classList.toggle("on", b.dataset.snav === id);
+      };
+      for (const b of document.querySelectorAll("[data-snav]")) {
+        b.onclick = () => {
+          navPick = Date.now();
+          lightNav(b.dataset.snav);
+          $(b.dataset.snav).scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+      }
+      $("sbody").addEventListener("scroll", () => {
+        if (Date.now() - navPick < 1000) return;
+        const body = $("sbody");
+        let cur = "s-discord";
+        for (const sec of body.querySelectorAll(".ssec")) if (sec.offsetTop - body.offsetTop <= body.scrollTop + 40) cur = sec.id;
+        if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) cur = "s-help";
+        lightNav(cur);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && settingsOpen) closeSettings();
+      });
 
       // ── Clips: the buffer's state and the saved clips (all on this PC). ──
       $("btn-clips").onclick = (e) => {
@@ -504,14 +578,14 @@
         clipsOpen = true;
         settingsOpen = false;
         applyView(true);
-        api("clips", { action: "window-big" });
+        bigWindow(true);
         loadClips(true);
       };
       const closeClips = () => {
         closePlayer();
         clipsOpen = false;
         applyView(true);
-        api("clips", { action: "window-small" });
+        bigWindow(false);
       };
       // The player inside the window: a clip on this PC, or a published one on glow.
       function closePlayer() {

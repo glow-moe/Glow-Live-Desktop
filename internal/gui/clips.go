@@ -109,14 +109,6 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 		case "folder-reset":
 			s.setClipsDir("")
 			ok = true
-		case "window-big", "window-small":
-			s.mu.Lock()
-			fn := s.clipsWindow
-			s.mu.Unlock()
-			if fn != nil {
-				fn(body.Action == "window-big")
-				ok = true
-			}
 		case "dismiss":
 			s.clips.Dismiss(body.ID)
 			ok = true

@@ -43,7 +43,7 @@ type Server struct {
 	hideToTray func() // set by main: tuck the window into the tray
 	showWindow func() // set by main: bring the window back on screen
 	// clipsWindow (set by main): the window big in the middle of the screen
-	// for the Clips gallery, or back to the corner widget.
+	// (Settings, the Clips gallery), or back to the corner widget.
 	clipsWindow func(big bool)
 	updateVer   string    // latest release when this build is behind it, else ""
 	updateAt    time.Time // when updateVer was published
@@ -473,6 +473,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/avatar", s.hAvatar)
 	mux.HandleFunc("/api/open-settings", s.hOpenSettings)
 	mux.HandleFunc("/api/minimize", s.hMinimize)
+	mux.HandleFunc("/api/window", s.hWindow)
 	mux.HandleFunc("/api/show", s.hShow)
 	mux.HandleFunc("/api/open-download", s.hOpenDownload)
 	mux.HandleFunc("/api/update-apply", s.hUpdateApply)
@@ -909,6 +910,22 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 // the moment the collector starts delivering (a game/anime is live), so the app
 // doesn't stay open on screen. Honors the hideOnGame setting, and no-ops when
 // the native hook isn't wired.
+// hWindow makes the window big in the middle of the screen (Settings, Clips)
+// or puts it back in its corner.
+func (s *Server) hWindow(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Big bool `json:"big"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	s.mu.Lock()
+	fn := s.clipsWindow
+	s.mu.Unlock()
+	if fn != nil {
+		fn(body.Big)
+	}
+	writeJSON(w, map[string]any{"ok": fn != nil})
+}
+
 func (s *Server) hMinimize(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	fn := s.hideToTray
