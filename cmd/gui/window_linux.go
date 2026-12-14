@@ -57,3 +57,6 @@ import "unsafe"
 func moveBottomRight(win unsafe.Pointer, w, h int) {
 	C.glow_move_bottom_right(win, C.int(w), C.int(h))
 }
+
+// centerWindow: the Linux widget stays in its corner (only its size changes).
+func centerWindow(win unsafe.Pointer) {}

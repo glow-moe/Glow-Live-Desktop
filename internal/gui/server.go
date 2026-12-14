@@ -39,12 +39,15 @@ type Server struct {
 	avatar     string
 	version    string
 	linking    bool
-	refreshing bool      // a whoami refresh is in flight (avatar/username recovery)
-	hideToTray func()    // set by main: tuck the window into the tray
-	showWindow func()    // set by main: bring the window back on screen
-	updateVer  string    // latest release when this build is behind it, else ""
-	updateAt   time.Time // when updateVer was published
-	autoFailed string    // a release the automatic update couldn't install this session
+	refreshing bool   // a whoami refresh is in flight (avatar/username recovery)
+	hideToTray func() // set by main: tuck the window into the tray
+	showWindow func() // set by main: bring the window back on screen
+	// clipsWindow (set by main): the window big in the middle of the screen
+	// for the Clips gallery, or back to the corner widget.
+	clipsWindow func(big bool)
+	updateVer   string    // latest release when this build is behind it, else ""
+	updateAt    time.Time // when updateVer was published
+	autoFailed  string    // a release the automatic update couldn't install this session
 	// peekWindow shows the hidden window without taking focus (main wires it;
 	// false when the user is busy: full screen, presenting, quiet hours).
 	peekWindow  func() bool
@@ -75,6 +78,13 @@ func (s *Server) SetPeekWindow(fn func() bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.peekWindow = fn
+}
+
+// SetClipsWindow registers how the window grows for Clips and shrinks back.
+func (s *Server) SetClipsWindow(fn func(big bool)) {
+	s.mu.Lock()
+	s.clipsWindow = fn
+	s.mu.Unlock()
 }
 
 // SetShowWindow registers the callback a second launch (or the tray) uses to
@@ -752,6 +762,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsHotkey":        s.cfg.ClipsHotkey,
 		"clipsAutoPost":      s.cfg.ClipsAutoPost,
 		"clipsAutoPerDay":    s.cfg.ClipsAutoPerDay,
+		"clipsDir":           s.cfg.ClipsDir,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}

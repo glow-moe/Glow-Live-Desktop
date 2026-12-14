@@ -213,6 +213,19 @@ func main() {
 		w.Dispatch(w.Terminate)
 	})
 	srv.SetShowWindow(func() { w.Dispatch(func() { showWindow(w.Window()) }) })
+	// Clips: a big window in the middle of the screen, then the corner again.
+	const clipsW, clipsH = 1120, 760
+	srv.SetClipsWindow(func(big bool) {
+		w.Dispatch(func() {
+			if big {
+				w.SetSize(clipsW, clipsH, webview.HintNone)
+				centerWindow(w.Window())
+				return
+			}
+			w.SetSize(winW, winH, webview.HintFixed)
+			moveBottomRight(w.Window(), winW, winH)
+		})
+	})
 	srv.SetNotify(func(title, text string) { w.Dispatch(func() { trayNotify(title, text) }) })
 	// The update prompt: up in the corner without stealing focus, and not at
 	// all while the user is in something full screen.

@@ -23,14 +23,17 @@ const exeSuffix = ".exe"
 // Supported: Windows records (Desktop Duplication + WASAPI loopback).
 func Supported() bool { return true }
 
-// DefaultDir is Videos\Glow L!VE Clips (the member's own Videos folder,
+// DefaultDir is Videos\glow-live-clips (the member's own Videos folder,
 // wherever they moved it).
 func DefaultDir() string {
+	videos := ""
 	if p, err := windows.KnownFolderPath(windows.FOLDERID_Videos, 0); err == nil && p != "" {
-		return filepath.Join(p, "Glow L!VE Clips")
+		videos = p
+	} else {
+		home, _ := os.UserHomeDir()
+		videos = filepath.Join(home, "Videos")
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Videos", "Glow L!VE Clips")
+	return defaultIn(videos)
 }
 
 func hideWindow(cmd *exec.Cmd) {

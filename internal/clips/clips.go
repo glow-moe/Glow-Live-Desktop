@@ -42,7 +42,7 @@ type Settings struct {
 	After  int // seconds kept after it
 	Audio  bool
 	Hotkey bool
-	Dir    string // where clips go; "" = Videos\Glow L!VE Clips
+	Dir    string // where clips go; "" = Videos\glow-live-clips
 	// AutoPost: send the best clean big plays to glow.moe after the match,
 	// waiting there for Publish (auto.go). AutoPerDay: how many a day (3).
 	AutoPost   bool
@@ -497,6 +497,25 @@ func (m *Manager) Delete(id string) bool {
 
 func validID(id string) bool {
 	return id != "" && !strings.ContainsAny(id, `/\:*?"<>|`) && !strings.Contains(id, "..")
+}
+
+// The default folder's name (Sam 12-15), and the one the first builds used.
+const (
+	defaultFolder = "glow-live-clips"
+	oldFolder     = "Glow L!VE Clips"
+)
+
+// defaultIn is the default folder inside Videos. Clips saved by the first
+// builds under the old name move over once, so none go missing.
+func defaultIn(videos string) string {
+	dir := filepath.Join(videos, defaultFolder)
+	old := filepath.Join(videos, oldFolder)
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if st, err := os.Stat(old); err == nil && st.IsDir() {
+			_ = os.Rename(old, dir)
+		}
+	}
+	return dir
 }
 
 // ── ffmpeg ──

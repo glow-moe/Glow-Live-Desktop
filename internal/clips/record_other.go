@@ -14,10 +14,10 @@ const exeSuffix = ""
 // Supported: only Windows records for now.
 func Supported() bool { return false }
 
-// DefaultDir is ~/Videos/Glow L!VE Clips.
+// DefaultDir is ~/Videos/glow-live-clips.
 func DefaultDir() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Videos", "Glow L!VE Clips")
+	return defaultIn(filepath.Join(home, "Videos"))
 }
 
 func hideWindow(*exec.Cmd) {}
@@ -29,3 +29,6 @@ func startRecorder(string, string, bool) (recorder, error) {
 func registerHotkey(func()) (func(), string, error) {
 	return nil, "", errors.New("no clip key here")
 }
+
+// PickFolder: no folder dialog here.
+func PickFolder(string) (string, bool) { return "", false }

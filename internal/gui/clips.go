@@ -101,6 +101,22 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 					ok = true
 				}
 			}
+		case "folder-pick":
+			if p, picked := clips.PickFolder("Where should your clips go?"); picked {
+				s.setClipsDir(p)
+				ok = true
+			}
+		case "folder-reset":
+			s.setClipsDir("")
+			ok = true
+		case "window-big", "window-small":
+			s.mu.Lock()
+			fn := s.clipsWindow
+			s.mu.Unlock()
+			if fn != nil {
+				fn(body.Action == "window-big")
+				ok = true
+			}
 		case "dismiss":
 			s.clips.Dismiss(body.ID)
 			ok = true
@@ -250,6 +266,18 @@ func (s *Server) glowClip(action, id string) bool {
 	}
 	s.clips.ForgetPosted(id, what == "remove")
 	return true
+}
+
+// setClipsDir moves where new clips go ("" = Videos\glow-live-clips). Clips
+// already saved stay where they are.
+func (s *Server) setClipsDir(dir string) {
+	s.mu.Lock()
+	s.cfg.ClipsDir = dir
+	s.cfg.Normalize()
+	cfg := s.cfg
+	s.mu.Unlock()
+	_ = config.Save(cfg)
+	s.clips.SetSettings(clipSettings(cfg))
 }
 
 // dropQuota asks for the count again on the next look (a post changed it).

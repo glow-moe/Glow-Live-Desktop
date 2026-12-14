@@ -142,6 +142,26 @@
       .clip .tag { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; margin-left: 5px; vertical-align: 1px; }
       .clip .tag.wait { background: #fff1d6; color: #9a6a00; }
       .clip .tag.up { background: #e6f7ee; color: #1f8a55; }
+      /* Big: the window grew to the middle of the screen for Clips. */
+      .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
+      .player video { width: min(100%, 1040px); max-height: calc(100% - 60px); aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
+      .player .ttl { color: #fff; font-weight: 800; font-size: 15px; }
+      .player button { position: absolute; top: 14px; right: 14px; font: inherit; font-weight: 800; border: 0; border-radius: 999px; padding: 8px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+      @media (min-width: 700px) {
+        .cmodal { inset: 0; border-radius: 0; padding: 22px 30px 30px; box-shadow: none; }
+        .cmodal .uname { font-size: 20px !important; }
+        .ctabs { max-width: 460px; }
+        .ctabs button { font-size: 13px; padding: 9px 0; }
+        #ctab-set { max-width: 620px; }
+        .cliplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 10px; }
+        .clip { flex-direction: column; align-items: stretch; margin-top: 0; padding: 9px; }
+        .clip img, .clip .noimg { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
+        .clip .ttl { font-size: 13.5px; }
+        .clip .when { font-size: 11.5px; }
+        .clip .ops a, .clip .ops span.posting { font-size: 12px; }
+        .clipbar { max-width: 620px; }
+        #clips-save { max-width: 620px; }
+      }
       .cliplist { margin-top: 4px; }
     </style>
   </head>
@@ -290,6 +310,14 @@
           <input type="checkbox" id="clips-hotkey" />
           <span class="sub">Alt+F8 saves the last seconds, in any game</span>
         </label>
+
+        <div class="sechead">Clips folder</div>
+        <div class="muted" id="clips-dir" style="word-break: break-all"></div>
+        <div style="display:flex; gap:14px; margin-top:6px">
+          <a href="#" id="clips-dir-change" style="font-size:12px; font-weight:800; color:#a24fc0; text-decoration:none">Change folder</a>
+          <a href="#" id="clips-dir-reset" class="hide" style="font-size:12px; font-weight:800; color:#9a7fa8; text-decoration:none">Use the default</a>
+        </div>
+        <div class="muted" style="margin-top:4px">New clips go here. The ones you have stay where they are.</div>
 
         <div class="sechead">Auto-post</div>
         <label class="opt">
@@ -476,11 +504,54 @@
         clipsOpen = true;
         settingsOpen = false;
         applyView(true);
+        api("clips", { action: "window-big" });
         loadClips(true);
       };
       const closeClips = () => {
+        closePlayer();
         clipsOpen = false;
         applyView(true);
+        api("clips", { action: "window-small" });
+      };
+      // The player inside the window: a clip on this PC, or a published one on glow.
+      function closePlayer() {
+        const p = document.querySelector(".player");
+        if (p) p.remove();
+      }
+      function playIn(src, title) {
+        closePlayer();
+        const box = document.createElement("div");
+        box.className = "player";
+        const v = document.createElement("video");
+        v.src = src;
+        v.controls = true;
+        v.autoplay = true;
+        const t = document.createElement("div");
+        t.className = "ttl";
+        t.textContent = title || "Clip";
+        const x = document.createElement("button");
+        x.textContent = "Close";
+        x.onclick = closePlayer;
+        box.onclick = (e) => { if (e.target === box) closePlayer(); };
+        box.append(x, v, t);
+        document.body.append(box);
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || !clipsOpen) return;
+        if (document.querySelector(".player")) closePlayer();
+        else closeClips();
+      });
+      const big = () => window.innerWidth >= 700;
+      $("clips-dir-change").onclick = async (e) => {
+        e.preventDefault();
+        const r = await api("clips", { action: "folder-pick" });
+        if (r && r.ok) { $("clips-dir-reset").classList.remove("hide"); loadClips(true); }
+      };
+      $("clips-dir-reset").onclick = async (e) => {
+        e.preventDefault();
+        await api("clips", { action: "folder-reset" });
+        $("clips-dir-reset").classList.add("hide");
+        loadClips(true);
       };
       $("clips-back").onclick = closeClips;
       $("clips-bg").onclick = closeClips;
@@ -501,6 +572,7 @@
         $("clips-after").value = String(c.clipsAfter || 8);
         $("clips-auto").checked = c.clipsAutoPost === true;
         $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
+        $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
       });
       $("clips-auto").onchange = () => api("config", { clipsAutoPost: $("clips-auto").checked });
       $("clips-autoday").onchange = () => api("config", { clipsAutoPerDay: Number($("clips-autoday").value) });
@@ -569,6 +641,7 @@
           sub = "It starts with your next game.";
         }
         if (st.on && st.err) sub = st.err;
+        if (st.dir) $("clips-dir").textContent = st.dir;
         $("clips-main").textContent = main;
         $("clips-sub").textContent = sub;
         $("clips-save").classList.toggle("hide", !st.recording);
@@ -595,7 +668,7 @@
           img.alt = "";
           img.src = "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id);
           img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
-          img.onclick = () => api("clips", { action: "play", id: c.id });
+          img.onclick = () => (big() ? playIn("/api/clip-file?ext=mp4&id=" + encodeURIComponent(c.id), c.title) : api("clips", { action: "play", id: c.id }));
           const meta = document.createElement("div");
           meta.className = "meta";
           const ttl = document.createElement("div");
@@ -622,6 +695,10 @@
               if (sure && a.dataset.sure !== "1") {
                 a.dataset.sure = "1";
                 a.textContent = sure;
+                return;
+              }
+              if (action === "play" && big()) {
+                playIn("/api/clip-file?ext=mp4&id=" + encodeURIComponent(c.id), c.title);
                 return;
               }
               const res = await api("clips", { action, id: c.id });
@@ -704,6 +781,8 @@
           // The picture on this PC when the clip is still here; glow's for a published one.
           img.src = here[c.id] ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=jpg" : "";
           img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
+          const src = here[c.id] ? "/api/clip-file?ext=mp4&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=mp4" : "";
+          if (src) img.onclick = () => playIn(src, c.title);
           const meta = document.createElement("div");
           meta.className = "meta";
           const ttl = document.createElement("div");

@@ -359,12 +359,35 @@ static void glow_pin_bottom_right(void *win, int w, int h) {
     SetWindowPos(hwnd, HWND_TOPMOST, g_pinX, g_pinY, 0, 0,
         SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
+
+// glow_center puts the window (just made big for the Clips gallery) in the
+// middle of the work area, no longer pinned or on top, shrunk to fit a small
+// screen. glow_pin_bottom_right takes it back to the corner.
+static void glow_center(void *win) {
+    if (!win) return;
+    HWND hwnd = (HWND)win;
+    RECT work, r;
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return;
+    if (!GetWindowRect(hwnd, &r)) return;
+    int ww = work.right - work.left, wh = work.bottom - work.top;
+    int w = r.right - r.left, h = r.bottom - r.top;
+    if (w > ww - 40) w = ww - 40;
+    if (h > wh - 40) h = wh - 40;
+    g_pinned = 0;
+    SetWindowPos(hwnd, HWND_NOTOPMOST, work.left + (ww - w) / 2, work.top + (wh - h) / 2, w, h, SWP_SHOWWINDOW);
+    SetForegroundWindow(hwnd);
+}
 */
 import "C"
 import (
 	"syscall"
 	"unsafe"
 )
+
+// centerWindow puts the window in the middle of the screen (the Clips gallery).
+func centerWindow(win unsafe.Pointer) {
+	C.glow_center(win)
+}
 
 // enableCloseToTray makes the window's close button hide to the system tray
 // (with a one-time "still running" balloon) instead of quitting. Right-click

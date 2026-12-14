@@ -65,7 +65,7 @@ type Config struct {
 	// Clips: a rolling buffer of the game while one is live, saved as a clip
 	// around a big play or on the clip key. Off until the member turns it on,
 	// and only offered where glow.moe allows it for the account. The clips stay
-	// on this PC (ClipsDir, "" = Videos\Glow L!VE Clips).
+	// on this PC (ClipsDir, "" = Videos\glow-live-clips).
 	ClipsOn     bool   `json:"clipsOn"`
 	ClipsBefore int    `json:"clipsBefore"` // seconds before the moment
 	ClipsAfter  int    `json:"clipsAfter"`  // seconds after it
