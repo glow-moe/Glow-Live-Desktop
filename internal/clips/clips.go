@@ -47,6 +47,26 @@ type Settings struct {
 	// waiting there for Publish (auto.go). AutoPerDay: how many a day (3).
 	AutoPost   bool
 	AutoPerDay int
+	// Key is the clip key ("Alt+F8", "F5"...), KeySec how much it saves.
+	Key    string
+	KeySec int
+	// Out is the output whose sound goes in (a device id, "" = default);
+	// Mic the mic mixed in ("" = none, "default", or a device id).
+	Out string
+	Mic string
+}
+
+// AudioDevice is a sound output or a mic, for the window's pickers.
+type AudioDevice struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+}
+
+// soundPick is what the buffer records of sound.
+type soundPick struct {
+	game     bool
+	out, mic string
 }
 
 // Clip is one saved clip, as the app lists it.
@@ -164,6 +184,14 @@ func (m *Manager) SetSettings(s Settings) {
 	if s.After > 15 {
 		s.After = 15
 	}
+	if _, _, name, ok := ParseKey(s.Key); ok {
+		s.Key = name
+	} else {
+		s.Key = DefaultKey
+	}
+	if s.KeySec < 5 || s.KeySec > 60 {
+		s.KeySec = 15
+	}
 	if s.AutoPerDay <= 0 {
 		s.AutoPerDay = defaultDaily
 	}
@@ -171,8 +199,13 @@ func (m *Manager) SetSettings(s Settings) {
 		s.AutoPerDay = 5 // glow.moe takes 5 a day at most
 	}
 	m.mu.Lock()
-	// Sound on or off needs a new buffer; it starts again on the next apply.
-	if m.rec != nil && m.set.Audio != s.Audio && m.pending == nil && !m.saving {
+	// A new clip key: let go of the old one, apply takes the new.
+	if m.hotkeyOff != nil && m.set.Key != s.Key {
+		m.hotkeyOff()
+		m.hotkeyOff, m.hotkey = nil, ""
+	}
+	// Sound changes need a new buffer; it starts again on the next apply.
+	if m.rec != nil && (m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic) && m.pending == nil && !m.saving {
 		m.rec.stop()
 		m.rec = nil
 	}
@@ -243,6 +276,9 @@ func (m *Manager) save(title string, auto bool) bool {
 		return false
 	}
 	before := time.Duration(m.set.Before) * time.Second
+	if !auto {
+		before = time.Duration(m.set.KeySec) * time.Second // the clip key's own length
+	}
 	m.pending = &pendingSave{title: title, game: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
 	go m.finish(m.rec)
 	return true
@@ -348,7 +384,7 @@ func (m *Manager) startLocked() {
 		return
 	}
 	m.starting = true
-	prefer, audio := m.encName, m.set.Audio
+	prefer, audio := m.encName, soundPick{game: m.set.Audio, out: m.set.Out, mic: m.set.Mic}
 	go func() {
 		rec, err := startRecorder(ff, prefer, audio)
 		m.mu.Lock()
@@ -389,7 +425,7 @@ func (m *Manager) stopLocked() {
 
 func (m *Manager) applyHotkeyLocked(want bool) {
 	if want && m.hotkeyOff == nil {
-		off, name, err := registerHotkey(func() { m.SaveNow() })
+		off, name, err := registerHotkey(m.set.Key, func() { m.SaveNow() })
 		if err != nil {
 			m.hotkey = ""
 			m.hotkeyOff = func() {} // don't retry every status tick

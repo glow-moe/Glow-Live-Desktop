@@ -8,6 +8,7 @@ package clips
 // this PC is never touched.
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
@@ -280,7 +282,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress 
 	defer os.RemoveAll(work)
 	video := filepath.Join(work, "clip.mp4")
 	picture := filepath.Join(work, "clip.jpg")
-	if err := make720(ff, filepath.Join(dir, id+".mp4"), video); err != nil {
+	if err := make720(ff, filepath.Join(dir, id+".mp4"), video, logoFile()); err != nil {
 		return Posted{}, err
 	}
 	offset := meta.Offset
@@ -371,13 +373,40 @@ func startError(status int, code string, q *Quota) string {
 	return fmt.Sprintf("glow.moe didn't take the clip (%d)", status)
 }
 
-// make720 writes a 720p copy (never bigger than the clip itself), trying the
-// GPU encoders before x264.
-func make720(ff, src, out string) error {
+// The glow logo, bottom right on every clip that leaves this PC (Sam 12-15:
+// for everyone for now; Glow+ turning it off is for later).
+//
+//go:embed watermark.png
+var watermarkPNG []byte
+
+// logoFile is the logo on disk for ffmpeg ("" if it can't be written).
+func logoFile() string {
+	p := filepath.Join(shareDir(), "glow-logo.png")
+	if st, err := os.Stat(p); err == nil && st.Size() == int64(len(watermarkPNG)) {
+		return p
+	}
+	if os.MkdirAll(shareDir(), 0o755) != nil || os.WriteFile(p, watermarkPNG, 0o644) != nil {
+		return ""
+	}
+	return p
+}
+
+func shareDir() string { return filepath.Join(os.TempDir(), "glow-share") }
+
+// make720 writes a 720p copy (never bigger than the clip itself) with the
+// logo in the corner, trying the GPU encoders before x264.
+func make720(ff, src, out, logo string) error {
 	var last string
 	for _, enc := range postEncoders {
-		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", src, "-t", "65",
-			"-map", "0:v:0", "-map", "0:a:0?", "-vf", fmt.Sprintf("scale=-2:'min(%d,ih)'", postHeight)}
+		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", src}
+		if logo != "" {
+			// The copy is 720p: the logo 60 px tall, 24 px in from the corner.
+			args = append(args, "-i", logo, "-t", "65", "-filter_complex",
+				fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:60[wm];[v][wm]overlay=x=W-w-24:y=H-h-24[out]", postHeight),
+				"-map", "[out]", "-map", "0:a:0?")
+		} else {
+			args = append(args, "-t", "65", "-map", "0:v:0", "-map", "0:a:0?", "-vf", fmt.Sprintf("scale=-2:'min(%d,ih)'", postHeight))
+		}
 		args = append(args, enc...)
 		args = append(args, "-g", "120", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", out)
 		b, err := run(ff, args...)
@@ -388,6 +417,45 @@ func make720(ff, src, out string) error {
 		_ = os.Remove(out)
 	}
 	return fmt.Errorf("the 720p copy didn't work: %s", last)
+}
+
+// ShareCopy is the clip as it leaves this PC (720p, with the logo) for Copy
+// video: made once, kept a day in %TEMP%\glow-share.
+func (m *Manager) ShareCopy(id string) (string, error) {
+	src, ok := m.Path(id, "mp4")
+	if !ok {
+		return "", errors.New("that clip isn't here")
+	}
+	ff := FindFFmpeg()
+	if ff == "" {
+		return "", errors.New("ffmpeg isn't on this PC")
+	}
+	dir := shareDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	// Yesterday's copies go.
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			if info, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), ".mp4") && time.Since(info.ModTime()) > 24*time.Hour {
+				_ = os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	out := filepath.Join(dir, id+".mp4")
+	if st, err := os.Stat(out); err == nil && st.Size() > 0 {
+		if sst, err := os.Stat(src); err == nil && st.ModTime().After(sst.ModTime()) {
+			return out, nil
+		}
+	}
+	tmp := out + ".part.mp4"
+	if err := make720(ff, src, tmp, logoFile()); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 func fileSize(p string) int64 {

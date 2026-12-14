@@ -26,7 +26,7 @@ import (
 // posts one to glow.moe's Activity.
 
 func clipSettings(c config.Config) clips.Settings {
-	return clips.Settings{On: c.ClipsOn, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey, Dir: c.ClipsDir, AutoPost: c.ClipsAutoPost, AutoPerDay: c.ClipsAutoPerDay}
+	return clips.Settings{On: c.ClipsOn, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey, Dir: c.ClipsDir, AutoPost: c.ClipsAutoPost, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic}
 }
 
 func (s *Server) wireClips() {
@@ -101,6 +101,22 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 					ok = true
 				}
 			}
+		case "copy-file":
+			// The clip on the clipboard (the share copy: 720p, with the logo):
+			// Ctrl+V in Discord attaches it.
+			p, err := s.clips.ShareCopy(body.ID)
+			if err == nil {
+				err = clips.CopyFile(p)
+			}
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "err": err.Error()})
+				return
+			}
+			ok = true
+		case "devices":
+			outs, mics, err := clips.AudioDevices()
+			writeJSON(w, map[string]any{"ok": err == nil, "outs": outs, "mics": mics})
+			return
 		case "folder-pick":
 			if p, picked := clips.PickFolder("Where should your clips go?"); picked {
 				s.setClipsDir(p)

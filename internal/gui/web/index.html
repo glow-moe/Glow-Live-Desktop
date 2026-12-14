@@ -8,7 +8,7 @@
       // The theme before anything draws (the app's setting comes a moment later).
       try {
         const t = localStorage.getItem("theme") || "";
-        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+        if (t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
       } catch {}
     </script>
     <style>
@@ -167,6 +167,19 @@
       .pbtn.del { color: #ffadc2; }
       .pbtn:disabled { opacity: 0.6; cursor: default; }
       .pnote { color: #ffc4d4; font-size: 12.5px; }
+      .cmenu { position: fixed; z-index: 80; min-width: 190px; padding: 6px; border-radius: 14px; background: #fff; border: 1px solid #ecd2f5; box-shadow: 0 16px 40px -12px rgba(42, 23, 54, 0.45); display: flex; flex-direction: column; }
+      .cmenu button { all: unset; padding: 8px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: #2a1736; cursor: pointer; }
+      .cmenu button:hover { background: #fdf3fa; }
+      .cmenu button.del { color: #c0607a; }
+      .ctoast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); z-index: 90; padding: 10px 16px; border-radius: 999px; background: #2a1736; color: #fff; font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: 0.2s; }
+      .ctoast.on { opacity: 1; transform: translate(-50%, 0); }
+      .sel.dev { max-width: 280px; text-overflow: ellipsis; }
+      .keybtn { margin-top: 0 !important; width: auto !important; flex: 0 0 auto; padding: 7px 14px !important; font-family: ui-monospace, Consolas, monospace; }
+      .keybtn.wait { background: linear-gradient(100deg, #ff66b3, #9b5cff) !important; color: #fff !important; }
+      html.dark .cmenu { background: #241b2d; border-color: #3d2c48; }
+      html.dark .cmenu button { color: #f1e9fb; }
+      html.dark .cmenu button:hover { background: #2f2339; }
+      html.dark .cmenu button.del { color: #ffadc2; }
       @media (max-width: 699px) {
         .snav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
         .snav button { font: inherit; font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px; border: 1px solid #ecd2f5; background: #fff; color: #9a7fa8; }
@@ -352,12 +365,28 @@
               <h2>Recording</h2>
               <p>The app keeps the last seconds of your game and saves a clip on a big play: a penta, an ace, a steal, a Victory Royale. Clips stay on this PC.</p>
               <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>The buffer runs only while a game is open</small></span><span class="sw"><input type="checkbox" id="clips-on" /><span></span></span></label>
-              <label class="srow"><span class="st"><b>Game sound</b><small>What you hear, in the clip</small></span><span class="sw"><input type="checkbox" id="clips-audio" /><span></span></span></label>
-              <label class="srow"><span class="st"><b>Alt+F8</b><small>Saves the last seconds, in any game</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
-              <div class="srow"><span class="st"><b>Before the play</b><small>How much of the lead-up the clip keeps</small></span>
+              <div class="srow"><span class="st"><b>Before the play</b><small>How much of the lead-up a big play keeps</small></span>
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
+            </section>
+            <section class="ssec">
+              <h2>Sound</h2>
+              <p>What goes in a clip: the game's sound from your headset or speakers, and your mic if you want it in too.</p>
+              <label class="srow"><span class="st"><b>Game sound</b><small>What you hear, in the clip</small></span><span class="sw"><input type="checkbox" id="clips-audio" /><span></span></span></label>
+              <div class="srow"><span class="st"><b>Output device</b><small>The headset or speakers the game plays on</small></span>
+                <select class="sel dev" id="clips-out"><option value="">Windows default</option></select></div>
+              <div class="srow"><span class="st"><b>Microphone</b><small>Your voice in the clip, mixed under the game</small></span>
+                <select class="sel dev" id="clips-mic"><option value="">Off</option><option value="default">Windows default mic</option></select></div>
+            </section>
+            <section class="ssec">
+              <h2>Clip key</h2>
+              <p>Saves the last seconds whenever you press it, in any game.</p>
+              <label class="srow"><span class="st"><b>Use a clip key</b><small>Off: only big plays are clipped</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
+              <div class="srow"><span class="st"><b>The key</b><small id="clips-key-note">Press Change, then the key you want (F5, or Alt+F8...)</small></span>
+                <button class="btn ghost keybtn" id="clips-key">Alt+F8</button></div>
+              <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
+                <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
             </section>
             <section class="ssec">
               <h2>Folder</h2>
@@ -426,7 +455,7 @@
             <p>How glow L!VE looks, starts and keeps itself up to date.</p>
             <div class="srow">
               <span class="st"><b>Theme</b><small>Light, dark, or the same as Windows</small></span>
-              <select class="sel" id="theme-sel"><option value="">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select>
+              <select class="sel" id="theme-sel"><option value="">Light</option><option value="dark">Dark</option><option value="system">Match Windows</option></select>
             </div>
             <label class="srow">
               <span class="st"><b>Start with the computer</b><small>It opens when you sign in to Windows</small></span>
@@ -609,6 +638,7 @@
           clipTab = b.dataset.cnav;
           for (const x of document.querySelectorAll("[data-cnav]")) x.classList.toggle("on", x === b);
           for (const t of ["pc", "glow", "set"]) $("ctab-" + t).classList.toggle("hide", t !== clipTab);
+          if (clipTab === "set") loadDevices();
           loadClips(true);
         };
       }
@@ -628,7 +658,53 @@
         $("clips-auto").checked = c.clipsAutoPost === true;
         $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
         $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
+        $("clips-key").textContent = c.clipsKey || "Alt+F8";
+        $("clips-keysec").value = String(c.clipsKeySec || 15);
       });
+      $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
+      // The sound devices, read when the Clips settings open.
+      async function loadDevices() {
+        const [d, c] = await Promise.all([api("clips", { action: "devices" }), api("config")]);
+        const fill = (sel, list, keep, first) => {
+          sel.textContent = "";
+          for (const [v, label] of first) sel.append(Object.assign(document.createElement("option"), { value: v, textContent: label }));
+          for (const x of list || []) sel.append(Object.assign(document.createElement("option"), { value: x.id, textContent: x.name + (x.default ? " (default)" : "") }));
+          // A device that's unplugged now stays picked, named as such.
+          if (keep && keep !== "default" && ![...sel.options].some((o) => o.value === keep)) sel.append(Object.assign(document.createElement("option"), { value: keep, textContent: "A device that isn't plugged in" }));
+          sel.value = keep || "";
+        };
+        fill($("clips-out"), d && d.outs, c.clipsOut, [["", "Windows default"]]);
+        fill($("clips-mic"), d && d.mics, c.clipsMic, [["", "Off"], ["default", "Windows default mic"]]);
+      }
+      $("clips-out").onchange = () => api("config", { clipsOut: $("clips-out").value });
+      $("clips-mic").onchange = () => api("config", { clipsMic: $("clips-mic").value });
+      // Picking the key: the next key pressed (with Ctrl/Alt/Shift if held).
+      let keyWait = false;
+      $("clips-key").onclick = () => {
+        keyWait = true;
+        $("clips-key").textContent = "Press a key…";
+        $("clips-key").classList.add("wait");
+      };
+      document.addEventListener("keydown", async (e) => {
+        if (!keyWait) return;
+        if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        keyWait = false;
+        $("clips-key").classList.remove("wait");
+        if (e.key === "Escape") {
+          const c = await api("config");
+          $("clips-key").textContent = c.clipsKey || "Alt+F8";
+          return;
+        }
+        const k = /^F\d{1,2}$/.test(e.key) ? e.key : e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : "";
+        const spec = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
+        const c = await api("config", { clipsKey: spec });
+        const got = c.clipsKey || "Alt+F8";
+        $("clips-key").textContent = got;
+        $("clips-key-note").textContent = got === spec ? (/^F\d+$/.test(got) ? got + " on its own: other apps won't get " + got + " while the app runs." : "Saved.") : "That key can't be used. Try an F key, or Ctrl/Alt with a letter.";
+        loadClips(true);
+      }, true);
       $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());
       $("clips-audio").onchange = () => api("config", { clipsAudio: $("clips-audio").checked });
       $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
@@ -703,8 +779,44 @@
       };
       const PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
 
+      // Right-click on a card: the clip's actions in a small menu.
+      function closeMenu() {
+        const m = document.querySelector(".cmenu");
+        if (m) m.remove();
+      }
+      document.addEventListener("click", closeMenu);
+      document.addEventListener("scroll", closeMenu, true);
+      function openMenu(e, acts) {
+        e.preventDefault();
+        closeMenu();
+        const m = el("div", "cmenu");
+        for (const [label, fn, kind] of acts) {
+          const b = el("button", kind === "del" ? "del" : "", label);
+          b.onclick = async (ev) => {
+            ev.stopPropagation();
+            closeMenu();
+            await fn(b);
+            loadClips(true);
+          };
+          m.append(b);
+        }
+        document.body.append(m);
+        const r = m.getBoundingClientRect();
+        m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
+        m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
+      }
+      // A note for a moment at the bottom of the window ("Copied").
+      function toast(text) {
+        let t = document.querySelector(".ctoast");
+        if (!t) { t = el("div", "ctoast"); document.body.append(t); }
+        t.textContent = text;
+        t.classList.add("on");
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => t.classList.remove("on"), 2200);
+      }
+
       // One card: the picture, its length, a small badge, the title and a line.
-      function card({ img, seconds, badge, title, line, bar, err, onOpen }) {
+      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu }) {
         const c = el("button", "ccard");
         const th = el("span", "thumb");
         if (img) {
@@ -728,6 +840,7 @@
         }
         c.append(th, el("span", "ct", title || "Clip"), el("span", err ? "cm err" : "cm", err || line));
         c.onclick = onOpen;
+        if (menu) c.oncontextmenu = (e) => openMenu(e, menu());
         return c;
       }
 
@@ -805,7 +918,7 @@
         } else if (st.on && st.recording) {
           main = st.saving ? "Saving a clip…" : "Recording";
           sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
-          if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · Alt+F8 is taken by another app";
+          if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · " + $("clips-key").textContent + " is taken by another app";
         } else if (st.on && st.starting) {
           main = "Starting…";
           sub = gameNames[st.game] || "";
@@ -841,8 +954,27 @@
             err = p.err || "Posting didn't work.";
           }
           if (c.posted) badge = c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
-          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c) }));
+          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c), menu: () => localMenu(c) }));
         }
+      }
+
+      // What a right-click on a clip on this PC offers.
+      const copyVideo = (id) => async () => {
+        toast("Getting the clip ready…");
+        const r = await api("clips", { action: "copy-file", id });
+        toast(r && r.ok ? "Copied. Paste it in Discord (Ctrl+V)." : (r && r.err) || "Couldn't copy it.");
+        return true;
+      };
+      function localMenu(c) {
+        const id = c.id;
+        const m = [["Play", async () => openLocal(c)]];
+        if (c.posted && !c.posted.private) m.push(["Copy share link", async () => { toast((await copyText(c.posted.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }]);
+        m.push(["Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
+        if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error")) m.push(["Post to glow", act("post", id)]);
+        if (c.posted && c.posted.private) m.push(["Publish", act("publish", id)]);
+        if (c.posted && !c.posted.private) m.push(["Open on glow", act("open-post", id)]);
+        m.push(["Delete", async () => { if (confirm("Delete this clip from your PC?")) await act("delete", id)(); }, "del"]);
+        return m;
       }
 
       // A clip on this PC, open: what it can do depends on where it is.
@@ -852,15 +984,15 @@
         const line = [gameNames[c.game] || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
         const busy = c.post && c.post.stage !== "error";
         let acts;
-        if (busy) acts = [["Show in folder", act("reveal", id)]];
+        if (busy) acts = [["Copy video", copyVideo(id)], ["Show in folder", act("reveal", id)]];
         else if (c.posted && c.posted.private)
           acts = [["Publish", act("publish", id), "main", "Publish it?"], ["Delete from glow", act("unpost", id), "del", "Sure? Delete from glow"], ["Show in folder", act("reveal", id)]];
         else if (c.posted)
-          acts = [["Copy link", copyAct(c.posted.link), "main"], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
+          acts = [["Copy link", copyAct(c.posted.link), "main"], ["Copy video", copyVideo(id)], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
         else {
           acts = [];
           if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", act("post", id), "main", "Post to Activity?"]);
-          acts.push(["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
+          acts.push(["Copy video", copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
         }
         const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";
         openPlayer({ src, title: c.title, line: [line, status].filter(Boolean).join("  ·  "), acts });
@@ -895,7 +1027,11 @@
             ? [["Copy link", copyAct(c.link), "main"], ["Take down", glowAct("glow-remove"), "del", "Sure? Take down"]]
             : [["Publish", glowAct("glow-publish"), "main", "Publish it?"], ["Delete", glowAct("glow-remove"), "del", "Sure? Delete"]];
           const line = [c.game, left(c.expires)].join(" · ");
-          box.append(card({ img, seconds: c.seconds, badge: c.published ? ["up", "Up"] : ["wait", "Waiting"], title: c.title, line, onOpen: () => openPlayer({ src, title: c.title, line: (c.published ? "On glow · " : "Waiting for you · only you see it · ") + line, acts }) }));
+          const menu = () =>
+            c.published
+              ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], ["Take down", async () => { if (confirm("Take this clip down from glow?")) await glowAct("glow-remove")(); }, "del"]]
+              : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (confirm("Delete this clip from glow?")) await glowAct("glow-remove")(); }, "del"]];
+          box.append(card({ img, seconds: c.seconds, badge: c.published ? ["up", "Up"] : ["wait", "Waiting"], title: c.title, line, menu, onOpen: () => openPlayer({ src, title: c.title, line: (c.published ? "On glow · " : "Waiting for you · only you see it · ") + line, acts }) }));
         }
       }
 
@@ -942,7 +1078,7 @@
       const darkMq = matchMedia("(prefers-color-scheme: dark)");
       let theme = localStorage.getItem("theme") || "";
       function applyTheme() {
-        const dark = theme === "dark" || (theme !== "light" && darkMq.matches);
+        const dark = theme === "dark" || (theme === "system" && darkMq.matches);
         document.documentElement.classList.toggle("dark", dark);
         api("window", { dark });
       }

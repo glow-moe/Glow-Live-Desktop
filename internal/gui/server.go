@@ -669,6 +669,10 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsAutoPost      *bool   `json:"clipsAutoPost"`
 			ClipsAutoPerDay    *int    `json:"clipsAutoPerDay"`
 			Theme              *string `json:"theme"`
+			ClipsKey           *string `json:"clipsKey"`
+			ClipsKeySec        *int    `json:"clipsKeySec"`
+			ClipsOut           *string `json:"clipsOut"`
+			ClipsMic           *string `json:"clipsMic"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -737,8 +741,22 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsAutoPost != nil {
 			s.cfg.ClipsAutoPost = *body.ClipsAutoPost
 		}
-		if body.Theme != nil && (*body.Theme == "" || *body.Theme == "light" || *body.Theme == "dark") {
+		if body.Theme != nil && (*body.Theme == "" || *body.Theme == "dark" || *body.Theme == "system") {
 			s.cfg.Theme = *body.Theme
+		}
+		if body.ClipsKey != nil {
+			if _, _, name, ok := clips.ParseKey(*body.ClipsKey); ok {
+				s.cfg.ClipsKey = name
+			}
+		}
+		if body.ClipsOut != nil && len(*body.ClipsOut) < 512 {
+			s.cfg.ClipsOut = *body.ClipsOut
+		}
+		if body.ClipsMic != nil && len(*body.ClipsMic) < 512 {
+			s.cfg.ClipsMic = *body.ClipsMic
+		}
+		if body.ClipsKeySec != nil && *body.ClipsKeySec >= 5 && *body.ClipsKeySec <= 60 {
+			s.cfg.ClipsKeySec = *body.ClipsKeySec
 		}
 		if body.ClipsAutoPerDay != nil && *body.ClipsAutoPerDay >= 1 && *body.ClipsAutoPerDay <= 5 {
 			s.cfg.ClipsAutoPerDay = *body.ClipsAutoPerDay
@@ -778,6 +796,10 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsAutoPerDay":    s.cfg.ClipsAutoPerDay,
 		"clipsDir":           s.cfg.ClipsDir,
 		"theme":              s.cfg.Theme,
+		"clipsKey":           s.cfg.ClipsKey,
+		"clipsKeySec":        s.cfg.ClipsKeySec,
+		"clipsOut":           s.cfg.ClipsOut,
+		"clipsMic":           s.cfg.ClipsMic,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}

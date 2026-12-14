@@ -10,8 +10,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The clip key: Alt+F8 saves the last seconds from anywhere, the game in
-// front included. RegisterHotKey on a thread of its own with a message loop.
+// The clip key (Alt+F8 unless the member picked another, keys.go) saves the
+// last seconds from anywhere, the game in front included. RegisterHotKey on
+// a thread of its own with a message loop.
 
 var (
 	user32                 = windows.NewLazySystemDLL("user32.dll")
@@ -24,13 +25,9 @@ var (
 )
 
 const (
-	modAlt      = 0x0001
-	modNoRepeat = 0x4000
-	vkF8        = 0x77
-	wmHotkey    = 0x0312
-	wmQuit      = 0x0012
-	hotkeyID    = 0x6C17
-	hotkeyName  = "Alt+F8"
+	wmHotkey = 0x0312
+	wmQuit   = 0x0012
+	hotkeyID = 0x6C17
 )
 
 type winMsg struct {
@@ -43,7 +40,11 @@ type winMsg struct {
 	private uint32
 }
 
-func registerHotkey(fn func()) (off func(), name string, err error) {
+func registerHotkey(spec string, fn func()) (off func(), name string, err error) {
+	mods, vk, hotkeyName, ok := ParseKey(spec)
+	if !ok {
+		return nil, "", fmt.Errorf("%q isn't a key the app can use", spec)
+	}
 	type started struct {
 		tid uintptr
 		err error
@@ -53,7 +54,7 @@ func registerHotkey(fn func()) (off func(), name string, err error) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		tid, _, _ := procGetCurrentThreadId.Call()
-		ok, _, e := procRegisterHotKey.Call(0, hotkeyID, modAlt|modNoRepeat, vkF8)
+		ok, _, e := procRegisterHotKey.Call(0, hotkeyID, uintptr(mods|modNoRepeat), uintptr(vk))
 		if ok == 0 {
 			ch <- started{err: fmt.Errorf("%s is taken by another app (%v)", hotkeyName, e)}
 			return

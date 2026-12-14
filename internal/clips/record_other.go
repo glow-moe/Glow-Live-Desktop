@@ -22,13 +22,19 @@ func DefaultDir() string {
 
 func hideWindow(*exec.Cmd) {}
 
-func startRecorder(string, string, bool) (recorder, error) {
+func startRecorder(string, string, soundPick) (recorder, error) {
 	return nil, errors.New("clips record on Windows only")
 }
 
-func registerHotkey(func()) (func(), string, error) {
+func registerHotkey(string, func()) (func(), string, error) {
 	return nil, "", errors.New("no clip key here")
 }
 
 // PickFolder: no folder dialog here.
 func PickFolder(string) (string, bool) { return "", false }
+
+// CopyFile: no file clipboard here.
+func CopyFile(string) error { return errors.New("copying a file isn't here yet") }
+
+// AudioDevices: no sound devices to pick here.
+func AudioDevices() ([]AudioDevice, []AudioDevice, error) { return nil, nil, nil }

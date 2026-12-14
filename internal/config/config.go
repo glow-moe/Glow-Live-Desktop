@@ -74,10 +74,18 @@ type Config struct {
 	ClipsDir    string `json:"clipsDir,omitempty"`
 	// Auto-post: the best clean big plays go to glow.moe after the match,
 	// waiting there for Publish; ClipsAutoPerDay of them a day (3).
-	ClipsAutoPost bool `json:"clipsAutoPost"`
-	// Theme is the window's look: "light", "dark", or "" to match Windows.
-	Theme           string `json:"theme,omitempty"`
-	ClipsAutoPerDay int    `json:"clipsAutoPerDay"`
+	ClipsAutoPost   bool `json:"clipsAutoPost"`
+	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
+	// The clip key ("Alt+F8", "F5"...) and how many seconds it saves.
+	ClipsKey    string `json:"clipsKey,omitempty"`
+	ClipsKeySec int    `json:"clipsKeySec,omitempty"`
+	// The output whose sound goes in clips ("" = default) and the mic mixed
+	// in ("" = none, "default", or a device id).
+	ClipsOut string `json:"clipsOut,omitempty"`
+	ClipsMic string `json:"clipsMic,omitempty"`
+	// Theme is the window's look: "" (light, the default), "dark", or
+	// "system" to match Windows.
+	Theme string `json:"theme,omitempty"`
 	// SeenGames is every Steam game this app has watched run, so the settings can
 	// list them for the per-game toggle. Purely local; never sent to glow.
 	SeenGames []SeenGame `json:"seenGames"`
@@ -114,6 +122,9 @@ func Default() Config {
 		ClipsAudio:         true,
 		ClipsHotkey:        true,
 		ClipsAutoPerDay:    3,
+		ClipsAutoPost:      true, // it waits on glow for Publish, seen by no one else
+		ClipsKey:           "Alt+F8",
+		ClipsKeySec:        15,
 	}
 }
 

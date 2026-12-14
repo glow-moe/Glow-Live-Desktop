@@ -20,7 +20,7 @@ import (
 
 const exeSuffix = ".exe"
 
-// Supported: Windows records (Desktop Duplication + WASAPI loopback).
+// Supported: Windows records (Desktop Duplication + WASAPI, audio_windows.go).
 func Supported() bool { return true }
 
 // DefaultDir is Videos\glow-live-clips (the member's own Videos folder,
@@ -106,7 +106,7 @@ type winRecorder struct {
 	dir   string
 	enc   string
 	cmd   *exec.Cmd
-	sound *loopback
+	sound *sound
 
 	mu   sync.Mutex
 	dead bool
@@ -163,7 +163,7 @@ func (t tailWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startRecorder(ff, prefer string, withAudio bool) (recorder, error) {
+func startRecorder(ff, prefer string, pick soundPick) (recorder, error) {
 	var enc *encoder
 	var errs []string
 	order := make([]encoder, 0, len(encoders))
@@ -205,23 +205,25 @@ func startRecorder(ff, prefer string, withAudio bool) (recorder, error) {
 	}
 	r := &winRecorder{dir: dir, enc: enc.name}
 
-	var sound *loopback
-	if withAudio {
-		if sound, err = openLoopback(); err != nil {
-			sound = nil // no sound device: record the picture anyway
+	// The game's sound (when on) and the mic (when picked); with neither, or
+	// no device answering, the picture records anyway.
+	var snd *sound
+	if pick.game || pick.mic != "" {
+		if snd, err = openSound(pick.game, pick.out, pick.mic); err != nil {
+			snd = nil
 		}
 	}
 
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats"}
-	if sound != nil {
-		args = append(args, "-thread_queue_size", "1024", "-f", sound.format, "-ar", fmt.Sprint(sound.rate), "-ac", fmt.Sprint(sound.channels), "-i", "pipe:0")
+	if snd != nil {
+		args = append(args, "-thread_queue_size", "1024", "-f", snd.format, "-ar", fmt.Sprint(snd.rate), "-ac", fmt.Sprint(snd.channels), "-i", "pipe:0")
 	}
 	args = append(args, "-filter_complex", enc.grab(), "-map", "[v]")
-	if sound != nil {
+	if snd != nil {
 		args = append(args, "-map", "0:a")
 	}
 	args = append(args, enc.args...)
-	if sound != nil {
+	if snd != nil {
 		args = append(args, "-c:a", "aac", "-b:a", "160k", "-ac", "2")
 	}
 	args = append(args, "-f", "segment", "-segment_time", fmt.Sprint(segSeconds), "-segment_wrap", fmt.Sprint(segWrap),
@@ -231,23 +233,23 @@ func startRecorder(ff, prefer string, withAudio bool) (recorder, error) {
 	hideWindow(cmd)
 	cmd.Stderr = tailWriter{r}
 	var stdin io.WriteCloser
-	if sound != nil {
+	if snd != nil {
 		if stdin, err = cmd.StdinPipe(); err != nil {
-			sound.close()
+			snd.close()
 			return nil, err
 		}
 	}
 	if err := cmd.Start(); err != nil {
-		if sound != nil {
-			sound.close()
+		if snd != nil {
+			snd.close()
 		}
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 	r.cmd = cmd
-	if sound != nil {
-		r.sound = sound
-		go sound.pump(stdin)
+	if snd != nil {
+		r.sound = snd
+		go snd.pump(stdin)
 	}
 	go func() {
 		err := cmd.Wait()
@@ -260,8 +262,8 @@ func startRecorder(ff, prefer string, withAudio bool) (recorder, error) {
 			}
 		}
 		r.mu.Unlock()
-		if sound != nil {
-			sound.close()
+		if snd != nil {
+			snd.close()
 		}
 	}()
 	return r, nil
