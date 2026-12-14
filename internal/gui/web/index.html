@@ -130,6 +130,17 @@
       .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
       .cmodal-bg { position: fixed; inset: 0; background: rgba(42, 23, 54, 0.32); z-index: 40; }
       .cmodal { position: fixed; inset: 10px; z-index: 41; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
+      /* Scrollbars in the app's colors. */
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ffb3da, #cba3ff); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+      ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #ff66b3, #9b5cff); background-clip: padding-box; border: 3px solid transparent; }
+      ::-webkit-scrollbar-corner { background: transparent; }
+      ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+      html.dark ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #6b3f7d, #4b3a78); background-clip: padding-box; border: 3px solid transparent; }
+      html.dark ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #ff66b3, #9b5cff); background-clip: padding-box; border: 3px solid transparent; }
+      .snavlabel { margin: 14px 14px 2px; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #b89cc6; }
+      html.dark .snavlabel { color: #7d6b8a; }
       /* Clips: a gallery; cards are a picture and a line, the player has the rest. */
       .snav .cnt { float: right; font-size: 11px; color: #b89cc6; font-weight: 700; }
       .cside { margin-top: 18px; padding: 12px; border-radius: 14px; background: #fdf3fa; border: 1px solid #f3d9ef; display: flex; flex-direction: column; gap: 6px; }
@@ -370,7 +381,11 @@
         <nav class="snav">
           <button data-cnav="pc" class="on">On this PC <span class="cnt" id="cnt-pc"></span></button>
           <button data-cnav="glow">On glow <span class="cnt" id="cnt-glow"></span></button>
-          <button data-cnav="set">Settings</button>
+          <div class="snavlabel">Settings</div>
+          <button data-cnav="rec">Recording</button>
+          <button data-cnav="snd">Sound</button>
+          <button data-cnav="key">Clip key</button>
+          <button data-cnav="auto">Auto-post</button>
           <div class="cside">
             <div class="crec"><span class="rec" id="clips-dot"></span><b id="clips-main">Off</b></div>
             <div class="csub" id="clips-sub"></div>
@@ -392,7 +407,7 @@
             <div class="cempty hide" id="glow-empty">Nothing on glow yet. Open a clip and post it, or turn on auto-post in Settings.</div>
           </div>
           <div id="ctab-set" class="hide">
-            <section class="ssec">
+            <section class="ssec csec" data-csec="rec">
               <h2>Recording</h2>
               <p>The app keeps the last seconds of your game and saves a clip on a big play: a penta, an ace, a steal, a Victory Royale. Clips stay on this PC.</p>
               <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>The buffer runs only while a game is open</small></span><span class="sw"><input type="checkbox" id="clips-on" /><span></span></span></label>
@@ -400,8 +415,10 @@
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
+              <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
+                <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
             </section>
-            <section class="ssec">
+            <section class="ssec csec hide" data-csec="snd">
               <h2>Sound</h2>
               <p>What goes in a clip: the game's sound from your headset or speakers, and your mic if you want it in too.</p>
               <label class="srow"><span class="st"><b>Game sound</b><small>What you hear, in the clip</small></span><span class="sw"><input type="checkbox" id="clips-audio" /><span></span></span></label>
@@ -410,7 +427,7 @@
               <div class="srow"><span class="st"><b>Microphone</b><small>Your voice in the clip, mixed under the game</small></span>
                 <select class="sel dev" id="clips-mic"><option value="">Off</option><option value="default">Windows default mic</option></select></div>
             </section>
-            <section class="ssec">
+            <section class="ssec csec hide" data-csec="key">
               <h2>Clip key</h2>
               <p>Saves the last seconds whenever you press it, in any game.</p>
               <label class="srow"><span class="st"><b>Use a clip key</b><small>Off: only big plays are clipped</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
@@ -419,13 +436,7 @@
               <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
                 <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
             </section>
-            <section class="ssec">
-              <h2>Folder</h2>
-              <p>New clips go here. The ones you have stay where they are.</p>
-              <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
-                <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
-            </section>
-            <section class="ssec">
+            <section class="ssec csec hide" data-csec="auto">
               <h2>Auto-post</h2>
               <p>Only you see them on glow until you press Publish, and they go after 24 hours if you don't. One of each kind a day (one ace, one penta), only clips where the game filled your screen the whole time, and never your last 5 posts of the month.</p>
               <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Off until you turn it on</small></span><span class="sw"><input type="checkbox" id="clips-auto" /><span></span></span></label>
@@ -790,8 +801,13 @@
         b.onclick = () => {
           clipTab = b.dataset.cnav;
           for (const x of document.querySelectorAll("[data-cnav]")) x.classList.toggle("on", x === b);
-          for (const t of ["pc", "glow", "set"]) $("ctab-" + t).classList.toggle("hide", t !== clipTab);
-          if (clipTab === "set") loadDevices();
+          const set = !["pc", "glow"].includes(clipTab);
+          $("ctab-pc").classList.toggle("hide", clipTab !== "pc");
+          $("ctab-glow").classList.toggle("hide", clipTab !== "glow");
+          $("ctab-set").classList.toggle("hide", !set);
+          // One settings section at a time, like Settings.
+          for (const sec of document.querySelectorAll("[data-csec]")) sec.classList.toggle("hide", sec.dataset.csec !== clipTab);
+          if (clipTab === "snd") loadDevices();
           loadClips(true);
         };
       }
