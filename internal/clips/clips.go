@@ -1,7 +1,7 @@
 // Package clips keeps the last minute or so of the game in a rolling buffer
 // and turns it into a clip when a big play happens (a penta, an ace) or the
 // member presses the clip key. Clips stay on this PC, in the member's Videos
-// folder; nothing here uploads anything.
+// folder; one goes to glow.moe only when the member posts it (post.go).
 //
 // The recorder is ffmpeg: the screen through Desktop Duplication, encoded on
 // the GPU when there is one, written as 2 second MPEG-TS pieces that wrap
@@ -54,6 +54,10 @@ type Clip struct {
 	Seconds float64 `json:"seconds"`
 	Bytes   int64   `json:"bytes"`
 	Auto    bool    `json:"auto"` // caught by the app, not the clip key
+	// Posted: it's up on glow.moe (until Expires). Post: a post running, or
+	// why the last one failed.
+	Posted *Posted    `json:"posted,omitempty"`
+	Post   *PostState `json:"post,omitempty"`
 }
 
 // State is what the app window shows.
@@ -112,6 +116,7 @@ type Manager struct {
 	hotkey    string
 	hotkeyOff func()
 	onSaved   func(Clip)
+	posting   map[string]*PostState // clip id → its post in progress (post.go)
 }
 
 // New makes a manager; nothing records until Allow, the setting and a game.
@@ -419,8 +424,17 @@ func (m *Manager) LibraryDir() string {
 	return m.libraryDirLocked()
 }
 
-// List is the saved clips, newest first.
-func (m *Manager) List() []Clip { return list(m.LibraryDir()) }
+// List is the saved clips, newest first, with any post running.
+func (m *Manager) List() []Clip {
+	all := list(m.LibraryDir())
+	states := m.postStates()
+	for i := range all {
+		if st, ok := states[all[i].ID]; ok {
+			all[i].Post = &st
+		}
+	}
+	return all
+}
 
 // Path is a clip's video (ext "mp4") or picture (ext "jpg"), only for a clip
 // that's in the library.
@@ -545,6 +559,8 @@ type clipMeta struct {
 	Auto    bool    `json:"auto"`
 	// Offset is where in the clip the moment is, in seconds (the picture).
 	Offset float64 `json:"offset"`
+	// Posted: where it went up on glow.moe (post.go).
+	Posted *Posted `json:"posted,omitempty"`
 }
 
 func writeClip(ring, dir string, p pendingSave) (Clip, error) {
@@ -696,7 +712,11 @@ func list(dir string) []Clip {
 		if json.Unmarshal(b, &meta) != nil {
 			continue
 		}
-		out = append(out, Clip{ID: id, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto})
+		posted := meta.Posted
+		if posted != nil && posted.Expires <= time.Now().UnixMilli() {
+			posted = nil // its 30 days on glow.moe are over
+		}
+		out = append(out, Clip{ID: id, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Posted: posted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out

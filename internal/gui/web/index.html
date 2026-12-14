@@ -128,6 +128,12 @@
       .clip .ops { margin-top: 4px; display: flex; gap: 10px; white-space: nowrap; }
       .clip .ops a { font-size: 10.5px; font-weight: 800; color: #a24fc0; text-decoration: none; }
       .clip .ops a.del { color: #c0607a; }
+      .clip .ops a.post { color: #d0347f; }
+      .clip .ops span.posting { font-size: 10.5px; font-weight: 800; color: #9a7fa8; }
+      .clip .posterr { font-size: 10.5px; color: #c0607a; margin-top: 3px; white-space: normal; }
+      .clip .pbar { height: 3px; margin-top: 5px; border-radius: 2px; background: #f3d9ef; overflow: hidden; }
+      .clip .pbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #a24fc0); }
+      .quota { margin-top: 4px; font-size: 11px; color: #9a7fa8; }
       .cliplist { margin-top: 4px; }
     </style>
   </head>
@@ -258,6 +264,7 @@
         <span>Your clips</span>
         <a href="#" id="clips-folder" style="margin-left:auto; text-transform:none; letter-spacing:0; color:#a24fc0; text-decoration:none">Open folder ↗</a>
       </div>
+      <div class="quota hide" id="clips-quota"></div>
       <div class="cliplist" id="clips-list"></div>
       <div class="muted hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
     </div>
@@ -481,7 +488,14 @@
         $("clips-sub").textContent = sub;
         $("clips-save").classList.toggle("hide", !st.recording);
         const clips = r.clips || [];
-        const key = JSON.stringify(clips.map((c) => c.id));
+        const q = r.quota;
+        $("clips-quota").classList.toggle("hide", !q);
+        if (q) {
+          $("clips-quota").textContent = q.paused
+            ? "Posting clips is paused for a bit. Your clips are still saved here."
+            : `${q.used} of ${q.limit} posts used this month · a posted clip stays up 30 days`;
+        }
+        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && c.posted.id, c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
         $("clips-empty").classList.toggle("hide", clips.length > 0);
@@ -513,18 +527,46 @@
             if (cls) a.className = cls;
             a.onclick = async (e) => {
               e.preventDefault();
-              if (action === "delete" && a.dataset.sure !== "1") {
+              const sure = { delete: "Sure? Delete", post: "Post to Activity?", unpost: "Sure? Take down" }[action];
+              if (sure && a.dataset.sure !== "1") {
                 a.dataset.sure = "1";
-                a.textContent = "Sure? Delete";
+                a.textContent = sure;
                 return;
               }
               await api("clips", { action, id: c.id });
-              if (action === "delete") loadClips(true);
+              if (action !== "play" && action !== "reveal" && action !== "open-post") loadClips(true);
             };
             return a;
           };
-          ops.append(op("Play", "play"), op("Folder", "reveal"), op("Delete", "delete", "del"));
+          // Posting to Activity: only on the member's Post (asked twice), and
+          // only where glow.moe offers it (the quota comes back).
+          const p = c.post;
+          let extra = null;
+          if (p && p.stage !== "error") {
+            const s = document.createElement("span");
+            s.className = "posting";
+            s.textContent = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
+            ops.append(s);
+            if (p.stage === "uploading") {
+              extra = document.createElement("div");
+              extra.className = "pbar";
+              const bar = document.createElement("i");
+              bar.style.width = Math.max(2, Math.min(100, p.pct)) + "%";
+              extra.append(bar);
+            }
+          } else if (c.posted) {
+            ops.append(op("On Activity ↗", "open-post", "post"), op("Play", "play"), op("Take down", "unpost", "del"));
+          } else {
+            if (q && !q.paused) ops.append(op(p ? "Try again" : "Post", "post", "post"));
+            ops.append(op("Play", "play"), op("Folder", "reveal"), op("Delete", "delete", "del"));
+          }
+          if (p && p.stage === "error") {
+            extra = document.createElement("div");
+            extra.className = "posterr";
+            extra.textContent = p.err || "That didn't work.";
+          }
           meta.append(ttl, when, ops);
+          if (extra) meta.append(extra);
           row.append(img, meta);
           list.append(row);
         }

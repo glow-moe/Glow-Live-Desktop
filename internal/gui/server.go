@@ -63,6 +63,11 @@ type Server struct {
 	// clips is the clip buffer (clips.go); notify pops a tray notice.
 	clips  *clips.Manager
 	notify func(title, text string)
+	// quota is glow.moe's count of this account's clip posts, read when the
+	// Clips panel is open (clips.go).
+	quota     *clips.Quota
+	quotaAt   time.Time
+	quotaBusy bool
 }
 
 // SetPeekWindow registers the no-focus show the update prompt uses.
