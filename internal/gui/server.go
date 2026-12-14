@@ -63,9 +63,9 @@ type Server struct {
 	// clips is the clip buffer (clips.go); notify pops a tray notice.
 	clips  *clips.Manager
 	notify func(title, text string)
-	// quota is glow.moe's count of this account's clip posts, read when the
+	// remote is glow.moe's side of this account's clips, read when the
 	// Clips panel is open (clips.go).
-	quota     *clips.Quota
+	remote    *clipRemote
 	quotaAt   time.Time
 	quotaBusy bool
 }
@@ -646,6 +646,8 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsAfter         *int  `json:"clipsAfter"`
 			ClipsAudio         *bool `json:"clipsAudio"`
 			ClipsHotkey        *bool `json:"clipsHotkey"`
+			ClipsAutoPost      *bool `json:"clipsAutoPost"`
+			ClipsAutoPerDay    *int  `json:"clipsAutoPerDay"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -711,6 +713,12 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsHotkey != nil {
 			s.cfg.ClipsHotkey = *body.ClipsHotkey
 		}
+		if body.ClipsAutoPost != nil {
+			s.cfg.ClipsAutoPost = *body.ClipsAutoPost
+		}
+		if body.ClipsAutoPerDay != nil && *body.ClipsAutoPerDay >= 1 && *body.ClipsAutoPerDay <= 5 {
+			s.cfg.ClipsAutoPerDay = *body.ClipsAutoPerDay
+		}
 		// Per-game hide: one appid on/off. Purely local, never sent to glow.
 		if body.HideGame != nil {
 			s.setGameHiddenLocked(body.HideGame.AppID, body.HideGame.Hidden)
@@ -742,6 +750,8 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsAfter":         s.cfg.ClipsAfter,
 		"clipsAudio":         s.cfg.ClipsAudio,
 		"clipsHotkey":        s.cfg.ClipsHotkey,
+		"clipsAutoPost":      s.cfg.ClipsAutoPost,
+		"clipsAutoPerDay":    s.cfg.ClipsAutoPerDay,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}

@@ -30,6 +30,11 @@ type Posted struct {
 	ID      string `json:"id"`
 	Link    string `json:"link"`
 	Expires int64  `json:"expires"` // unix ms
+	At      int64  `json:"at"`      // when it was sent, unix ms
+	// Auto: auto-post sent it. Private: it waits for Publish (only the
+	// member sees it on glow.moe).
+	Auto    bool `json:"auto,omitempty"`
+	Private bool `json:"private,omitempty"`
 }
 
 // PostState is a post in progress, or why the last try failed.
@@ -47,6 +52,8 @@ type Quota struct {
 	Paused     bool   `json:"paused"`
 	MaxVideo   int64  `json:"maxVideo"`
 	MaxSeconds int    `json:"maxSeconds"`
+	AutoToday  int    `json:"autoToday"`
+	AutoLimit  int    `json:"autoLimit"`
 }
 
 const (
@@ -84,43 +91,126 @@ func GameName(game string) string {
 }
 
 // Post starts posting a clip; false when there's no such clip, it's posted
-// already or a post of it is running.
+// already or a post of it is running. A clip auto-post sent that waits for
+// Publish is published instead (nothing to send again).
 func (m *Manager) Post(id string, call SiteCall) bool {
 	if !validID(id) || call == nil {
 		return false
 	}
 	dir := m.LibraryDir()
 	meta, ok := readMeta(dir, id)
-	if !ok || meta.Posted != nil && meta.Posted.Expires > time.Now().UnixMilli() {
+	if !ok {
 		return false
 	}
+	if p := meta.Posted; p != nil && p.Expires > time.Now().UnixMilli() {
+		if !p.Private {
+			return false
+		}
+		return m.Publish(id, call) == ""
+	}
+	if !m.beginPost(id) {
+		return false
+	}
+	go func() {
+		posted, err := postClip(dir, id, meta, call, false, func(stage string, pct int) { m.setPost(id, stage, pct) })
+		m.endPost(dir, id, meta, posted, err)
+	}()
+	return true
+}
+
+// Publish puts a clip auto-post sent on Activity and the plays page. "" when
+// it went up, else why not.
+func (m *Manager) Publish(id string, call SiteCall) string {
+	if !validID(id) || call == nil {
+		return "That clip isn't here."
+	}
+	dir := m.LibraryDir()
+	meta, ok := readMeta(dir, id)
+	if !ok || meta.Posted == nil || !meta.Posted.Private {
+		return "That clip isn't waiting on glow."
+	}
+	var out struct {
+		OK      bool   `json:"ok"`
+		Link    string `json:"link"`
+		Expires string `json:"expires"`
+		Error   string `json:"error"`
+		Quota   *Quota `json:"quota"`
+	}
+	status, err := call(http.MethodPost, map[string]string{"action": "publish", "id": meta.Posted.ID}, &out)
+	if err != nil {
+		return "glow.moe can't be reached right now"
+	}
+	if status != http.StatusOK || !out.OK {
+		if out.Error == "missing" {
+			meta.Posted = nil // its 24 hours ran out on glow.moe
+			_ = writeMeta(dir, id, meta)
+			return "That one's gone from glow (24 hours passed). Post it again."
+		}
+		return startError(status, out.Error, out.Quota)
+	}
+	meta.Posted.Private = false
+	if out.Link != "" {
+		meta.Posted.Link = out.Link
+	}
+	if t, err := time.Parse(time.RFC3339, out.Expires); err == nil {
+		meta.Posted.Expires = t.UnixMilli()
+	}
+	_ = writeMeta(dir, id, meta)
+	return ""
+}
+
+// ForgetPosted is told a clip changed on glow.moe from somewhere else (the
+// "On glow" tab): taken down, the sidecar forgets it; published, it's no
+// longer waiting.
+func (m *Manager) ForgetPosted(glowID string, removed bool) {
+	dir := m.LibraryDir()
+	for _, c := range list(dir) {
+		meta, ok := readMeta(dir, c.ID)
+		if !ok || meta.Posted == nil || meta.Posted.ID != glowID {
+			continue
+		}
+		if removed {
+			meta.Posted = nil
+		} else {
+			meta.Posted.Private = false
+			meta.Posted.Expires = time.Now().Add(postKeep).UnixMilli()
+		}
+		_ = writeMeta(dir, c.ID, meta)
+	}
+}
+
+// beginPost marks a post of the clip as running; false if one is.
+func (m *Manager) beginPost(id string) bool {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.posting == nil {
 		m.posting = map[string]*PostState{}
 	}
 	if st := m.posting[id]; st != nil && st.Stage != "error" {
-		m.mu.Unlock()
 		return false
 	}
 	m.posting[id] = &PostState{Stage: "preparing"}
+	return true
+}
+
+func (m *Manager) setPost(id, stage string, pct int) {
+	m.mu.Lock()
+	m.posting[id] = &PostState{Stage: stage, Pct: pct}
 	m.mu.Unlock()
-	go func() {
-		posted, err := postClip(dir, id, meta, call, func(stage string, pct int) {
-			m.mu.Lock()
-			m.posting[id] = &PostState{Stage: stage, Pct: pct}
-			m.mu.Unlock()
-		})
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if err != nil {
-			applog.Printf("clips: post of %s failed: %v", id, err)
-			m.posting[id] = &PostState{Stage: "error", Err: err.Error()}
-			return
-		}
-		meta.Posted = &posted
-		_ = writeMeta(dir, id, meta)
-		delete(m.posting, id)
-	}()
+}
+
+// endPost keeps where the clip went, or why it didn't; true when it went.
+func (m *Manager) endPost(dir, id string, meta clipMeta, posted Posted, err error) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err != nil {
+		applog.Printf("clips: post of %s failed: %v", id, err)
+		m.posting[id] = &PostState{Stage: "error", Err: err.Error()}
+		return false
+	}
+	meta.Posted = &posted
+	_ = writeMeta(dir, id, meta)
+	delete(m.posting, id)
 	return true
 }
 
@@ -177,7 +267,8 @@ func (m *Manager) postStates() map[string]PostState {
 	return out
 }
 
-func postClip(dir, id string, meta clipMeta, call SiteCall, progress func(stage string, pct int)) (Posted, error) {
+// postClip sends one clip: auto (auto-post) ones wait on glow.moe for Publish.
+func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress func(stage string, pct int)) (Posted, error) {
 	ff := FindFFmpeg()
 	if ff == "" {
 		return Posted{}, errors.New("ffmpeg isn't on this PC")
@@ -221,7 +312,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, progress func(stage 
 	}
 	status, err := call(http.MethodPost, map[string]any{
 		"action": "start", "game": GameName(meta.Game), "title": title,
-		"seconds": int(meta.Seconds + 0.5), "video": vs, "picture": ps,
+		"seconds": int(meta.Seconds + 0.5), "video": vs, "picture": ps, "auto": auto,
 	}, &start)
 	if err != nil {
 		return Posted{}, errors.New("glow.moe can't be reached right now")
@@ -238,13 +329,20 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, progress func(stage 
 	}
 	progress("finishing", 100)
 	var done struct {
-		OK   bool   `json:"ok"`
-		Link string `json:"link"`
+		OK        bool   `json:"ok"`
+		Published bool   `json:"published"`
+		Link      string `json:"link"`
+		Expires   string `json:"expires"`
 	}
 	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil || status != http.StatusOK || !done.OK {
 		return Posted{}, errors.New("glow.moe didn't get the whole clip, try again")
 	}
-	return Posted{ID: start.ID, Link: done.Link, Expires: time.Now().Add(postKeep).UnixMilli()}, nil
+	now := time.Now()
+	expires := now.Add(postKeep).UnixMilli()
+	if t, err := time.Parse(time.RFC3339, done.Expires); err == nil {
+		expires = t.UnixMilli()
+	}
+	return Posted{ID: start.ID, Link: done.Link, Expires: expires, At: now.UnixMilli(), Auto: auto, Private: auto && !done.Published}, nil
 }
 
 // startError says why glow.moe turned the post down.
@@ -260,6 +358,8 @@ func startError(status int, code string, q *Quota) string {
 		return "You've posted all your clips for this month."
 	case "paused":
 		return "Posting clips is paused for a bit. Try again later."
+	case "auto-limit":
+		return "Auto-post sent all it may today."
 	case "too-big":
 		return "This clip is too big to post."
 	case "off", "restricted":

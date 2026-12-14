@@ -72,6 +72,10 @@ type Config struct {
 	ClipsAudio  bool   `json:"clipsAudio"`  // the game's sound (what you hear)
 	ClipsHotkey bool   `json:"clipsHotkey"` // Alt+F8 saves the last seconds
 	ClipsDir    string `json:"clipsDir,omitempty"`
+	// Auto-post: the best clean big plays go to glow.moe after the match,
+	// waiting there for Publish; ClipsAutoPerDay of them a day (3).
+	ClipsAutoPost   bool `json:"clipsAutoPost"`
+	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
 	// SeenGames is every Steam game this app has watched run, so the settings can
 	// list them for the per-game toggle. Purely local; never sent to glow.
 	SeenGames []SeenGame `json:"seenGames"`
@@ -107,6 +111,7 @@ func Default() Config {
 		ClipsAfter:         8,
 		ClipsAudio:         true,
 		ClipsHotkey:        true,
+		ClipsAutoPerDay:    3,
 	}
 }
 

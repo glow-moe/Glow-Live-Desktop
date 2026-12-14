@@ -134,6 +134,14 @@
       .clip .pbar { height: 3px; margin-top: 5px; border-radius: 2px; background: #f3d9ef; overflow: hidden; }
       .clip .pbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #a24fc0); }
       .quota { margin-top: 4px; font-size: 11px; color: #9a7fa8; }
+      .cmodal-bg { position: fixed; inset: 0; background: rgba(42, 23, 54, 0.32); z-index: 40; }
+      .cmodal { position: fixed; inset: 10px; z-index: 41; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
+      .ctabs { display: flex; gap: 6px; margin: 4px 0 10px; }
+      .ctabs button { flex: 1; font: inherit; font-size: 11.5px; font-weight: 800; padding: 7px 0; border-radius: 999px; border: 1px solid #ecd2f5; background: #fff; color: #9a7fa8; cursor: pointer; }
+      .ctabs button.on { background: #fdf3fa; color: #a24fc0; border-color: #d9a8ec; }
+      .clip .tag { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; margin-left: 5px; vertical-align: 1px; }
+      .clip .tag.wait { background: #fff1d6; color: #9a6a00; }
+      .clip .tag.up { background: #e6f7ee; color: #1f8a55; }
       .cliplist { margin-top: 4px; }
     </style>
   </head>
@@ -214,59 +222,92 @@
       </div>
     </div>
 
-    <!-- ── Clips ── -->
-    <div class="card hide" id="panel-clips">
-      <div class="row" style="margin-bottom:4px">
-        <button class="iconbtn" id="clips-back" title="Back">←</button>
+    <!-- ── Clips: a window over the app with three tabs ── -->
+    <div class="cmodal-bg hide" id="clips-bg"></div>
+    <div class="card cmodal hide" id="panel-clips">
+      <div class="row" style="margin-bottom:6px">
+        <button class="iconbtn" id="clips-back" title="Close">←</button>
         <div class="uname" style="font-size:15px">Clips</div>
       </div>
-      <div class="muted">
-        The app keeps the last seconds of your game and saves a clip when you get a big play:
-        a penta, an ace, a steal, a Victory Royale.
+      <div class="ctabs">
+        <button data-ctab="pc" class="on">This PC</button>
+        <button data-ctab="glow">On glow</button>
+        <button data-ctab="set">Settings</button>
       </div>
-      <label class="opt" style="margin-top:12px">
-        <input type="checkbox" id="clips-on" />
-        <span class="sub">Save clips of my big plays</span>
-      </label>
-      <div class="clipbar">
-        <span class="rec" id="clips-dot"></span>
-        <div style="flex:1; min-width:0">
-          <div class="st-main" id="clips-main">Off</div>
-          <div class="st-sub" id="clips-sub"></div>
+
+      <div id="ctab-pc">
+        <div class="clipbar">
+          <span class="rec" id="clips-dot"></span>
+          <div style="flex:1; min-width:0">
+            <div class="st-main" id="clips-main">Off</div>
+            <div class="st-sub" id="clips-sub"></div>
+          </div>
+        </div>
+        <button class="btn ghost hide" id="clips-save">Save the last seconds now</button>
+        <div class="sechead" style="display:flex; align-items:center">
+          <span>Your clips</span>
+          <a href="#" id="clips-folder" style="margin-left:auto; text-transform:none; letter-spacing:0; color:#a24fc0; text-decoration:none">Open folder ↗</a>
+        </div>
+        <div class="quota hide" id="clips-quota"></div>
+        <div class="cliplist" id="clips-list"></div>
+        <div class="muted hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
+      </div>
+
+      <div id="ctab-glow" class="hide">
+        <div class="quota" id="glow-quota">Loading…</div>
+        <a href="#" id="glow-plays" class="hide" style="display:inline-block; margin-top:6px; font-size:12px; font-weight:800; color:#a24fc0; text-decoration:none">Open my plays page ↗</a>
+        <div class="cliplist" id="glow-list"></div>
+        <div class="muted hide" id="glow-empty">Nothing on glow yet. Post a clip from This PC, or turn on auto-post in Settings.</div>
+      </div>
+
+      <div id="ctab-set" class="hide">
+        <label class="opt">
+          <input type="checkbox" id="clips-on" />
+          <span class="sub">Save clips of my big plays</span>
+        </label>
+        <div class="muted" style="margin-top:4px">
+          The app keeps the last seconds of your game and saves a clip when you get a big play:
+          a penta, an ace, a steal, a Victory Royale. Clips stay on this PC.
+        </div>
+        <div class="grow">
+          <div class="name">Before the play</div>
+          <select class="sel" id="clips-before">
+            <option value="10">10 seconds</option><option value="15">15 seconds</option>
+            <option value="20">20 seconds</option><option value="30">30 seconds</option>
+          </select>
+        </div>
+        <div class="grow">
+          <div class="name">After the play</div>
+          <select class="sel" id="clips-after">
+            <option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option>
+          </select>
+        </div>
+        <label class="opt">
+          <input type="checkbox" id="clips-audio" />
+          <span class="sub">Game sound (what you hear)</span>
+        </label>
+        <label class="opt">
+          <input type="checkbox" id="clips-hotkey" />
+          <span class="sub">Alt+F8 saves the last seconds, in any game</span>
+        </label>
+
+        <div class="sechead">Auto-post</div>
+        <label class="opt">
+          <input type="checkbox" id="clips-auto" />
+          <span class="sub">Send my best plays to glow after the match</span>
+        </label>
+        <div class="muted" style="margin-top:4px">
+          Only you see them on glow until you press Publish. They go after 24 hours if you don't.
+          One of each kind a day (one ace, one penta), only clips where the game filled your screen
+          the whole time, and never your last 5 posts of the month.
+        </div>
+        <div class="grow">
+          <div class="name">A day, at most</div>
+          <select class="sel" id="clips-autoday">
+            <option value="1">1 clip</option><option value="2">2 clips</option><option value="3">3 clips</option><option value="5">5 clips</option>
+          </select>
         </div>
       </div>
-      <button class="btn ghost hide" id="clips-save">Save the last seconds now</button>
-
-      <div class="sechead">Clip settings</div>
-      <div class="grow">
-        <div class="name">Before the play</div>
-        <select class="sel" id="clips-before">
-          <option value="10">10 seconds</option><option value="15">15 seconds</option>
-          <option value="20">20 seconds</option><option value="30">30 seconds</option>
-        </select>
-      </div>
-      <div class="grow">
-        <div class="name">After the play</div>
-        <select class="sel" id="clips-after">
-          <option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option>
-        </select>
-      </div>
-      <label class="opt">
-        <input type="checkbox" id="clips-audio" />
-        <span class="sub">Game sound (what you hear)</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" id="clips-hotkey" />
-        <span class="sub">Alt+F8 saves the last seconds, in any game</span>
-      </label>
-
-      <div class="sechead" style="display:flex; align-items:center">
-        <span>Your clips</span>
-        <a href="#" id="clips-folder" style="margin-left:auto; text-transform:none; letter-spacing:0; color:#a24fc0; text-decoration:none">Open folder ↗</a>
-      </div>
-      <div class="quota hide" id="clips-quota"></div>
-      <div class="cliplist" id="clips-list"></div>
-      <div class="muted hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
     </div>
 
     <!-- ── Settings ── -->
@@ -414,9 +455,10 @@
       let clipsOpen = false;
       function applyView(linked) {
         $("panel-link").classList.toggle("hide", linked);
-        $("panel-live").classList.toggle("hide", !linked || settingsOpen || clipsOpen);
+        $("panel-live").classList.toggle("hide", !linked || settingsOpen);
         $("panel-settings").classList.toggle("hide", !linked || !settingsOpen);
         $("panel-clips").classList.toggle("hide", !linked || !clipsOpen);
+        $("clips-bg").classList.toggle("hide", !linked || !clipsOpen);
       }
       $("btn-settings").onclick = () => {
         settingsOpen = true;
@@ -436,17 +478,60 @@
         applyView(true);
         loadClips(true);
       };
-      $("clips-back").onclick = () => {
+      const closeClips = () => {
         clipsOpen = false;
         applyView(true);
       };
+      $("clips-back").onclick = closeClips;
+      $("clips-bg").onclick = closeClips;
+      let clipTab = "pc";
+      for (const b of document.querySelectorAll("[data-ctab]")) {
+        b.onclick = () => {
+          clipTab = b.dataset.ctab;
+          for (const x of document.querySelectorAll("[data-ctab]")) x.classList.toggle("on", x === b);
+          for (const t of ["pc", "glow", "set"]) $("ctab-" + t).classList.toggle("hide", t !== clipTab);
+          loadClips(true);
+        };
+      }
       api("config").then((c) => {
         $("clips-on").checked = c.clipsOn === true;
         $("clips-audio").checked = c.clipsAudio !== false;
         $("clips-hotkey").checked = c.clipsHotkey !== false;
         $("clips-before").value = String(c.clipsBefore || 20);
         $("clips-after").value = String(c.clipsAfter || 8);
+        $("clips-auto").checked = c.clipsAutoPost === true;
+        $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
       });
+      $("clips-auto").onchange = () => api("config", { clipsAutoPost: $("clips-auto").checked });
+      $("clips-autoday").onchange = () => api("config", { clipsAutoPerDay: Number($("clips-autoday").value) });
+      $("glow-plays").onclick = (e) => {
+        e.preventDefault();
+        api("clips", { action: "plays" });
+      };
+      // Copy a link: the clipboard API, or the old way if the webview says no.
+      async function copyText(t) {
+        try {
+          await navigator.clipboard.writeText(t);
+          return true;
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = t;
+          document.body.append(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          return ok;
+        }
+      }
+      // "18 hours left", "27 days left".
+      function left(iso) {
+        const ms = Date.parse(iso) - Date.now();
+        if (!(ms > 0)) return "going now";
+        if (ms < 864e5) { const h = Math.max(1, Math.round(ms / 36e5)); return h + (h === 1 ? " hour left" : " hours left"); }
+        const d = Math.ceil(ms / 864e5);
+        return d + (d === 1 ? " day left" : " days left");
+      }
+      const clipNote = {}; // clip id → why the last action didn't work
       $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());
       $("clips-audio").onchange = () => api("config", { clipsAudio: $("clips-audio").checked });
       $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
@@ -495,7 +580,9 @@
             ? "Posting clips is paused for a bit. Your clips are still saved here."
             : `${q.used} of ${q.limit} posts used this month · a posted clip stays up 30 days`;
         }
-        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && c.posted.id, c.post && [c.post.stage, c.post.pct, c.post.err]])]);
+        const g = r.glow;
+        renderGlow(g, clips, force);
+        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err], clipNote[c.id]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
         $("clips-empty").classList.toggle("hide", clips.length > 0);
@@ -527,13 +614,19 @@
             if (cls) a.className = cls;
             a.onclick = async (e) => {
               e.preventDefault();
-              const sure = { delete: "Sure? Delete", post: "Post to Activity?", unpost: "Sure? Take down" }[action];
+              if (action === "copy") {
+                if (await copyText(c.posted.link)) a.textContent = "Copied";
+                return;
+              }
+              const sure = { delete: "Sure? Delete", post: "Post to Activity?", unpost: "Sure? Take down", publish: "Publish it?" }[action];
               if (sure && a.dataset.sure !== "1") {
                 a.dataset.sure = "1";
                 a.textContent = sure;
                 return;
               }
-              await api("clips", { action, id: c.id });
+              const res = await api("clips", { action, id: c.id });
+              if (res && res.err) clipNote[c.id] = res.err;
+              else delete clipNote[c.id];
               if (action !== "play" && action !== "reveal" && action !== "open-post") loadClips(true);
             };
             return a;
@@ -554,21 +647,112 @@
               bar.style.width = Math.max(2, Math.min(100, p.pct)) + "%";
               extra.append(bar);
             }
+          } else if (c.posted && c.posted.private) {
+            // Auto-post sent it: only the member sees it on glow until Publish.
+            const tag = document.createElement("span");
+            tag.className = "tag wait";
+            tag.textContent = "Waiting on glow";
+            ttl.append(tag);
+            ops.append(op("Publish", "publish", "post"), op("Play", "play"), op("Delete from glow", "unpost", "del"));
           } else if (c.posted) {
-            ops.append(op("On Activity ↗", "open-post", "post"), op("Play", "play"), op("Take down", "unpost", "del"));
+            const tag = document.createElement("span");
+            tag.className = "tag up";
+            tag.textContent = "On glow";
+            ttl.append(tag);
+            ops.append(op("Copy link", "copy", "post"), op("Open ↗", "open-post"), op("Take down", "unpost", "del"));
           } else {
             if (q && !q.paused) ops.append(op(p ? "Try again" : "Post", "post", "post"));
             ops.append(op("Play", "play"), op("Folder", "reveal"), op("Delete", "delete", "del"));
           }
-          if (p && p.stage === "error") {
+          if ((p && p.stage === "error") || clipNote[c.id]) {
             extra = document.createElement("div");
             extra.className = "posterr";
-            extra.textContent = p.err || "That didn't work.";
+            extra.textContent = clipNote[c.id] || p.err || "That didn't work.";
           }
           meta.append(ttl, when, ops);
           if (extra) meta.append(extra);
           row.append(img, meta);
           list.append(row);
+        }
+      }
+
+      // The "On glow" tab: what glow.moe has (it may be gone from this PC).
+      let lastGlow = "";
+      function renderGlow(g, local, force) {
+        const qd = g && g.quota;
+        $("glow-quota").textContent = !g
+          ? "Loading…"
+          : qd.paused
+            ? "Posting clips is paused for a bit."
+            : `${qd.used} of ${qd.limit} posts used this month · each one stays up 30 days`;
+        $("glow-plays").classList.toggle("hide", !(g && g.plays));
+        const list = (g && g.clips) || [];
+        const key = JSON.stringify(list.map((c) => [c.id, c.published, c.expires]));
+        if (!force && key === lastGlow) return;
+        lastGlow = key;
+        $("glow-empty").classList.toggle("hide", !g || list.length > 0);
+        const box = $("glow-list");
+        box.textContent = "";
+        const here = {};
+        for (const c of local) if (c.posted) here[c.posted.id] = c.id;
+        const origin = g && g.plays ? new URL(g.plays).origin : "";
+        for (const c of list) {
+          const row = document.createElement("div");
+          row.className = "clip";
+          const img = document.createElement("img");
+          img.alt = "";
+          // The picture on this PC when the clip is still here; glow's for a published one.
+          img.src = here[c.id] ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=jpg" : "";
+          img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const ttl = document.createElement("div");
+          ttl.className = "ttl";
+          ttl.textContent = c.title || "Clip";
+          const tag = document.createElement("span");
+          tag.className = "tag " + (c.published ? "up" : "wait");
+          tag.textContent = c.published ? "Up" : "Waiting for you";
+          ttl.append(tag);
+          const when = document.createElement("div");
+          when.className = "when";
+          when.textContent = [c.game, c.seconds + "s", left(c.expires)].join(" · ");
+          const ops = document.createElement("div");
+          ops.className = "ops";
+          const op = (label, fn, cls, sure) => {
+            const a = document.createElement("a");
+            a.href = "#";
+            a.textContent = label;
+            if (cls) a.className = cls;
+            a.onclick = async (e) => {
+              e.preventDefault();
+              if (sure && a.dataset.sure !== "1") {
+                a.dataset.sure = "1";
+                a.textContent = sure;
+                return;
+              }
+              await fn(a);
+            };
+            return a;
+          };
+          const glowAct = async (action) => {
+            await api("clips", { action, glowId: c.id });
+            lastGlow = "";
+            setTimeout(() => loadClips(true), 600);
+          };
+          if (c.published) {
+            ops.append(
+              op("Copy link", async (a) => { if (await copyText(c.link)) a.textContent = "Copied"; }, "post"),
+              op("Take down", () => glowAct("glow-remove"), "del", "Sure? Take down"),
+            );
+          } else {
+            ops.append(
+              op("Publish", () => glowAct("glow-publish"), "post", "Publish it?"),
+              op("Delete", () => glowAct("glow-remove"), "del", "Sure? Delete"),
+            );
+          }
+          meta.append(ttl, when, ops);
+          row.append(img, meta);
+          box.append(row);
         }
       }
 

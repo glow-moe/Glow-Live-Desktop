@@ -43,6 +43,10 @@ type Settings struct {
 	Audio  bool
 	Hotkey bool
 	Dir    string // where clips go; "" = Videos\Glow L!VE Clips
+	// AutoPost: send the best clean big plays to glow.moe after the match,
+	// waiting there for Publish (auto.go). AutoPerDay: how many a day (3).
+	AutoPost   bool
+	AutoPerDay int
 }
 
 // Clip is one saved clip, as the app lists it.
@@ -96,6 +100,7 @@ type pendingSave struct {
 	at    time.Time // the first moment
 	end   time.Time // keep recording until here
 	first time.Time // the clip starts here
+	clean bool      // the game was in front for all of it (auto.go)
 }
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
@@ -117,6 +122,14 @@ type Manager struct {
 	hotkeyOff func()
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
+	// auto-post (auto.go): the front window's samples, the clips waiting for
+	// the match to end, and the line to glow.moe.
+	focus     []focusSample
+	autoQueue []string
+	autoTimer bool
+	autoBusy  bool
+	site      func() SiteCall
+	onAuto    func(Clip)
 }
 
 // New makes a manager; nothing records until Allow, the setting and a game.
@@ -151,6 +164,12 @@ func (m *Manager) SetSettings(s Settings) {
 	if s.After > 15 {
 		s.After = 15
 	}
+	if s.AutoPerDay <= 0 {
+		s.AutoPerDay = defaultDaily
+	}
+	if s.AutoPerDay > 5 {
+		s.AutoPerDay = 5 // glow.moe takes 5 a day at most
+	}
 	m.mu.Lock()
 	// Sound on or off needs a new buffer; it starts again on the next apply.
 	if m.rec != nil && m.set.Audio != s.Audio && m.pending == nil && !m.saving {
@@ -176,6 +195,9 @@ func (m *Manager) Follow(allowed bool, game string, live bool) {
 	m.mu.Lock()
 	m.allowed = allowed
 	m.game, m.live = game, live && Recordable(game)
+	if !m.live {
+		m.autoSoonLocked() // the match is over: auto-post can look
+	}
 	m.mu.Unlock()
 	m.apply()
 }
@@ -243,6 +265,7 @@ func (m *Manager) finish(rec recorder) {
 	m.pending = nil
 	m.saving = true
 	dir := m.libraryDirLocked()
+	p.clean = cleanSpan(m.focus, p.first, p.end, p.at)
 	m.mu.Unlock()
 
 	clip, err := writeClip(rec.ringDir(), dir, *p)
@@ -256,6 +279,12 @@ func (m *Manager) finish(rec recorder) {
 		applog.Printf("clips: saved %s (%.0fs, %d bytes)", clip.ID, clip.Seconds, clip.Bytes)
 	}
 	cb := m.onSaved
+	if err == nil && p.auto && p.clean && m.set.AutoPost {
+		m.autoQueue = append(m.autoQueue, clip.ID)
+		if !m.live {
+			m.autoSoonLocked()
+		}
+	}
 	m.mu.Unlock()
 	m.apply() // a stop held back for this save can go now
 	if err == nil {
@@ -338,6 +367,8 @@ func (m *Manager) startLocked() {
 			return
 		}
 		m.rec = rec
+		m.focus = nil
+		go m.watchFocus(rec)
 		m.encName = rec.encoder()
 		m.lastErr = ""
 		game := m.game
@@ -561,6 +592,9 @@ type clipMeta struct {
 	Offset float64 `json:"offset"`
 	// Posted: where it went up on glow.moe (post.go).
 	Posted *Posted `json:"posted,omitempty"`
+	// Clean: the game was in front, filling the screen, the whole time
+	// (auto-post sends only these).
+	Clean bool `json:"clean,omitempty"`
 }
 
 func writeClip(ring, dir string, p pendingSave) (Clip, error) {
@@ -623,7 +657,7 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 	if title == "" {
 		title = "Clip"
 	}
-	meta := clipMeta{Title: title, Game: p.game, At: p.at.UnixMilli(), Seconds: seconds, Auto: p.auto, Offset: offset}
+	meta := clipMeta{Title: title, Game: p.game, At: p.at.UnixMilli(), Seconds: seconds, Auto: p.auto, Offset: offset, Clean: p.clean}
 	b, _ := json.MarshalIndent(meta, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, id+".json"), b, 0o644); err != nil {
 		return Clip{}, err

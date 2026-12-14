@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/clips"
@@ -25,7 +26,7 @@ import (
 // posts one to glow.moe's Activity.
 
 func clipSettings(c config.Config) clips.Settings {
-	return clips.Settings{On: c.ClipsOn, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey, Dir: c.ClipsDir}
+	return clips.Settings{On: c.ClipsOn, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey, Dir: c.ClipsDir, AutoPost: c.ClipsAutoPost, AutoPerDay: c.ClipsAutoPerDay}
 }
 
 func (s *Server) wireClips() {
@@ -35,6 +36,15 @@ func (s *Server) wireClips() {
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.InGame && !st.Hidden)
 	})
 	s.orch.OnMoment(s.clips.Moment)
+	s.clips.SetSite(s.clipSite, func(c clips.Clip) {
+		s.dropQuota()
+		s.mu.Lock()
+		notify := s.notify
+		s.mu.Unlock()
+		if notify != nil {
+			notify("Ready on glow", c.Title+" is waiting for you. Open the app or your plays page to publish it.")
+		}
+	})
 	s.clips.OnSaved(func(c clips.Clip) {
 		s.mu.Lock()
 		notify := s.notify
@@ -61,6 +71,7 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Action string `json:"action"`
 			ID     string `json:"id"`
+			GlowID string `json:"glowId"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		ok := false
@@ -71,16 +82,40 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 		case "unpost":
 			ok = s.clips.Unpost(body.ID, s.clipSite())
 			s.dropQuota()
+		case "publish":
+			msg := s.clips.Publish(body.ID, s.clipSite())
+			s.dropQuota()
+			writeJSON(w, map[string]any{"ok": msg == "", "err": msg})
+			return
+		case "glow-publish", "glow-remove":
+			// A clip on glow, by its id there (it may be gone from this PC).
+			ok = s.glowClip(body.Action, body.GlowID)
+			s.dropQuota()
+		case "plays":
+			if r := s.clipRemoteNow(true); r != nil && r.Plays != "" {
+				s.mu.Lock()
+				base := pair.BaseFrom(s.cfg.Endpoint)
+				s.mu.Unlock()
+				if strings.HasPrefix(r.Plays, base+"/") {
+					openURL(r.Plays)
+					ok = true
+				}
+			}
 		case "dismiss":
 			s.clips.Dismiss(body.ID)
 			ok = true
 		case "open-post":
-			// The Activity card, from glow.moe's own address (not the stored link).
+			// From glow.moe's own address (not the stored link).
 			if pid := s.clips.PostedID(body.ID); pid != "" {
 				s.mu.Lock()
 				base := pair.BaseFrom(s.cfg.Endpoint)
 				s.mu.Unlock()
-				openURL(base + "/activity?item=" + url.QueryEscape(pid))
+				// The clip's own page (its plays page) when glow said where it is.
+				if r := s.clipRemoteNow(true); r != nil && strings.HasPrefix(r.Plays, base+"/") {
+					openURL(r.Plays + "?c=" + url.QueryEscape(pid))
+				} else {
+					openURL(base + "/activity?item=" + url.QueryEscape(pid))
+				}
 				ok = true
 			}
 		case "save":
@@ -105,7 +140,12 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.clips.State()
-	writeJSON(w, map[string]any{"state": st, "clips": s.clips.List(), "quota": s.clipQuota(st.Allowed)})
+	remote := s.clipRemoteNow(st.Allowed)
+	var quota *clips.Quota
+	if remote != nil {
+		quota = remote.Quota
+	}
+	writeJSON(w, map[string]any{"state": st, "clips": s.clips.List(), "quota": quota, "glow": remote})
 }
 
 // clipSite is the account's line to glow.moe's clip endpoint.
@@ -146,14 +186,32 @@ func (s *Server) clipSite() clips.SiteCall {
 	}
 }
 
-// clipQuota is the last count glow.moe gave (nil before the first), asked
-// again in the background once it's a minute old.
-func (s *Server) clipQuota(allowed bool) *clips.Quota {
+// clipRemote is what glow.moe has of this account's clips: the month's
+// count, the plays page, and each clip up there (the "On glow" tab).
+type clipRemote struct {
+	Quota *clips.Quota `json:"quota"`
+	Plays string       `json:"plays"`
+	Clips []struct {
+		ID        string `json:"id"`
+		Game      string `json:"game"`
+		Title     string `json:"title"`
+		Seconds   int    `json:"seconds"`
+		Auto      bool   `json:"auto"`
+		Published bool   `json:"published"`
+		Link      string `json:"link"`
+		At        string `json:"at"`
+		Expires   string `json:"expires"`
+	} `json:"clips"`
+}
+
+// clipRemoteNow is the last answer (nil before the first), asked again in the
+// background once it's a minute old.
+func (s *Server) clipRemoteNow(allowed bool) *clipRemote {
 	if !allowed {
 		return nil
 	}
 	s.mu.Lock()
-	q, due := s.quota, !s.quotaBusy && time.Since(s.quotaAt) > time.Minute
+	r, due := s.remote, !s.quotaBusy && time.Since(s.quotaAt) > time.Minute
 	if due {
 		s.quotaBusy = true
 	}
@@ -161,19 +219,37 @@ func (s *Server) clipQuota(allowed bool) *clips.Quota {
 	if due {
 		call := s.clipSite()
 		go func() {
-			var out struct {
-				Quota *clips.Quota `json:"quota"`
-			}
+			var out clipRemote
 			status, err := call(http.MethodGet, nil, &out)
 			s.mu.Lock()
 			s.quotaBusy, s.quotaAt = false, time.Now()
 			if err == nil && status == http.StatusOK && out.Quota != nil {
-				s.quota = out.Quota
+				s.remote = &out
 			}
 			s.mu.Unlock()
 		}()
 	}
-	return q
+	return r
+}
+
+// glowClip publishes or takes down one clip on glow.moe by its id there.
+func (s *Server) glowClip(action, id string) bool {
+	if id == "" || len(id) > 40 {
+		return false
+	}
+	what := "publish"
+	if action == "glow-remove" {
+		what = "remove"
+	}
+	var out struct {
+		OK bool `json:"ok"`
+	}
+	status, err := s.clipSite()(http.MethodPost, map[string]string{"action": what, "id": id}, &out)
+	if err != nil || status != http.StatusOK || !out.OK {
+		return false
+	}
+	s.clips.ForgetPosted(id, what == "remove")
+	return true
 }
 
 // dropQuota asks for the count again on the next look (a post changed it).
