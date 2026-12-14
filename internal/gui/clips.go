@@ -222,6 +222,7 @@ type clipRemote struct {
 		Seconds   int    `json:"seconds"`
 		Auto      bool   `json:"auto"`
 		Published bool   `json:"published"`
+		Status    string `json:"status"` // "ready", or "review" (waits for staff), "held" (hidden after reports)
 		Link      string `json:"link"`
 		At        string `json:"at"`
 		Expires   string `json:"expires"`

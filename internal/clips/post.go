@@ -37,6 +37,8 @@ type Posted struct {
 	// member sees it on glow.moe).
 	Auto    bool `json:"auto,omitempty"`
 	Private bool `json:"private,omitempty"`
+	// Review: glow.moe has it waiting for staff (a new account's clips).
+	Review bool `json:"review,omitempty"`
 }
 
 // PostState is a post in progress, or why the last try failed.
@@ -133,6 +135,7 @@ func (m *Manager) Publish(id string, call SiteCall) string {
 	}
 	var out struct {
 		OK      bool   `json:"ok"`
+		Review  bool   `json:"review"`
 		Link    string `json:"link"`
 		Expires string `json:"expires"`
 		Error   string `json:"error"`
@@ -151,6 +154,7 @@ func (m *Manager) Publish(id string, call SiteCall) string {
 		return startError(status, out.Error, out.Quota)
 	}
 	meta.Posted.Private = false
+	meta.Posted.Review = out.Review
 	if out.Link != "" {
 		meta.Posted.Link = out.Link
 	}
@@ -333,6 +337,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress 
 	var done struct {
 		OK        bool   `json:"ok"`
 		Published bool   `json:"published"`
+		Review    bool   `json:"review"`
 		Link      string `json:"link"`
 		Expires   string `json:"expires"`
 	}
@@ -344,7 +349,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress 
 	if t, err := time.Parse(time.RFC3339, done.Expires); err == nil {
 		expires = t.UnixMilli()
 	}
-	return Posted{ID: start.ID, Link: done.Link, Expires: expires, At: now.UnixMilli(), Auto: auto, Private: auto && !done.Published}, nil
+	return Posted{ID: start.ID, Link: done.Link, Expires: expires, At: now.UnixMilli(), Auto: auto, Private: auto && !done.Published && !done.Review, Review: done.Review}, nil
 }
 
 // startError says why glow.moe turned the post down.
