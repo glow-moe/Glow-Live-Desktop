@@ -754,26 +754,14 @@
       };
       $("btn-back").onclick = closeSettings;
       $("settings-bg").onclick = closeSettings;
-      // The side list: jump to a section, and light the one in view.
-      let navPick = 0; // the side list was just clicked: its pick stays lit while it scrolls
-      const lightNav = (id) => {
+      // The side list: one section at a time (What shows up, App, Games, Help).
+      const showSection = (id) => {
         for (const b of document.querySelectorAll("[data-snav]")) b.classList.toggle("on", b.dataset.snav === id);
+        for (const sec of $("sbody").querySelectorAll(":scope > .ssec")) sec.classList.toggle("hide", sec.id !== id);
+        $("sbody").scrollTop = 0;
       };
-      for (const b of document.querySelectorAll("[data-snav]")) {
-        b.onclick = () => {
-          navPick = Date.now();
-          lightNav(b.dataset.snav);
-          $(b.dataset.snav).scrollIntoView({ behavior: "smooth", block: "start" });
-        };
-      }
-      $("sbody").addEventListener("scroll", () => {
-        if (Date.now() - navPick < 1000) return;
-        const body = $("sbody");
-        let cur = "s-shows";
-        for (const sec of body.querySelectorAll(".ssec")) if (sec.offsetTop - body.offsetTop <= body.scrollTop + 40) cur = sec.id;
-        if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) cur = "s-help";
-        lightNav(cur);
-      });
+      for (const b of document.querySelectorAll("[data-snav]")) b.onclick = () => showSection(b.dataset.snav);
+      showSection("s-shows");
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && settingsOpen) closeSettings();
       });
