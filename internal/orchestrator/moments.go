@@ -7,6 +7,7 @@ import (
 
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
+	"github.com/glow-moe/glow-collector/internal/fortnite"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
 
@@ -36,6 +37,34 @@ func (o *Orchestrator) flashMoment(key, text string, now time.Time) {
 	}
 	o.flashSeen[key] = now
 	o.flash = momentFlash{text: text, until: now.Add(flashFor)}
+	o.caught(text)
+}
+
+// caught hands a big play to the clip buffer (OnMoment), once per moment.
+func (o *Orchestrator) caught(text string) {
+	o.mu.Lock()
+	fn := o.onMoment
+	o.mu.Unlock()
+	if fn != nil {
+		fn(text)
+	}
+}
+
+// fortniteWin: a Victory Royale is a clip, not a Discord flash (the card
+// already says it). Once per match.
+func (o *Orchestrator) fortniteWin(f fortnite.State, now time.Time) {
+	if !f.Won || !f.InMatch || f.JoinedAt.IsZero() {
+		return
+	}
+	if o.flashSeen == nil {
+		o.flashSeen = map[string]time.Time{}
+	}
+	key := "fn:win:" + f.JoinedAt.Format(time.RFC3339Nano)
+	if _, seen := o.flashSeen[key]; seen {
+		return
+	}
+	o.flashSeen[key] = now
+	o.caught("VICTORY ROYALE")
 }
 
 // withFlash puts a running flash on the status line.

@@ -213,6 +213,7 @@ func main() {
 		w.Dispatch(w.Terminate)
 	})
 	srv.SetShowWindow(func() { w.Dispatch(func() { showWindow(w.Window()) }) })
+	srv.SetNotify(func(title, text string) { w.Dispatch(func() { trayNotify(title, text) }) })
 	// The update prompt: up in the corner without stealing focus, and not at
 	// all while the user is in something full screen.
 	srv.SetPeekWindow(func() bool {
@@ -225,6 +226,7 @@ func main() {
 	// Tray status line / tooltip / alert icon, refreshed on the GUI thread.
 	watchTray(srv, w.Dispatch)
 	w.Run()
+	srv.Close()
 	reportQuit(quitHow)
 }
 

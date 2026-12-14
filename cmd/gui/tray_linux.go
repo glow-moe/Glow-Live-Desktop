@@ -260,3 +260,6 @@ func trayUpdate(line string, alert, hasProfile, dcHidden, inGame, profHidden boo
 	}
 	C.glow_tray_update(cl, b(alert), b(hasProfile), b(dcHidden), b(inGame), b(profHidden))
 }
+
+// trayNotify: clips (the only notice) record on Windows only.
+func trayNotify(title, text string) {}

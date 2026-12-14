@@ -16,3 +16,6 @@ func startInTray(win unsafe.Pointer) {}
 
 // trayUpdate is a no-op where there is no tray.
 func trayUpdate(line string, alert, hasProfile, dcHidden, inGame, profHidden bool) {}
+
+// trayNotify: clips (the only notice) record on Windows only.
+func trayNotify(title, text string) {}

@@ -114,6 +114,21 @@
       .sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: 0.15s; }
       .sw input:checked + span { background: linear-gradient(100deg, #ff66b3, #9b5cff); }
       .sw input:checked + span::after { transform: translateX(14px); }
+      /* Clips */
+      .clipbar { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fdf3fa; border: 1px solid #f3d9ef; }
+      .clipbar .st-main { font-size: 12.5px; }
+      .rec { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: #cbb6d6; }
+      .rec.on { background: #f0457a; box-shadow: 0 0 0 4px rgba(240, 69, 122, 0.16); animation: pulse 1.4s infinite; }
+      .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
+      .clip { display: flex; gap: 10px; align-items: center; margin-top: 9px; padding: 7px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; }
+      .clip img, .clip .noimg { width: 84px; height: 47px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; background: #2a1736; cursor: pointer; }
+      .clip .meta { flex: 1; min-width: 0; }
+      .clip .ttl { font-size: 12px; font-weight: 800; color: #2a1736; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .clip .when { font-size: 10.5px; color: #9a7fa8; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .clip .ops { margin-top: 4px; display: flex; gap: 10px; white-space: nowrap; }
+      .clip .ops a { font-size: 10.5px; font-weight: 800; color: #a24fc0; text-decoration: none; }
+      .clip .ops a.del { color: #c0607a; }
+      .cliplist { margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -184,10 +199,67 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
       </div>
+      <div class="acts2 hide" id="clips-row">
+        <a id="btn-clips" href="#">Clips</a>
+      </div>
       <div class="acts2">
         <a id="profhide" href="#">Hide from my profile for 1 hour</a>
         <a id="relink" href="#">Unlink / switch account</a>
       </div>
+    </div>
+
+    <!-- ── Clips ── -->
+    <div class="card hide" id="panel-clips">
+      <div class="row" style="margin-bottom:4px">
+        <button class="iconbtn" id="clips-back" title="Back">←</button>
+        <div class="uname" style="font-size:15px">Clips</div>
+      </div>
+      <div class="muted">
+        The app keeps the last seconds of your game and saves a clip when you get a big play:
+        a penta, an ace, a steal, a Victory Royale.
+      </div>
+      <label class="opt" style="margin-top:12px">
+        <input type="checkbox" id="clips-on" />
+        <span class="sub">Save clips of my big plays</span>
+      </label>
+      <div class="clipbar">
+        <span class="rec" id="clips-dot"></span>
+        <div style="flex:1; min-width:0">
+          <div class="st-main" id="clips-main">Off</div>
+          <div class="st-sub" id="clips-sub"></div>
+        </div>
+      </div>
+      <button class="btn ghost hide" id="clips-save">Save the last seconds now</button>
+
+      <div class="sechead">Clip settings</div>
+      <div class="grow">
+        <div class="name">Before the play</div>
+        <select class="sel" id="clips-before">
+          <option value="10">10 seconds</option><option value="15">15 seconds</option>
+          <option value="20">20 seconds</option><option value="30">30 seconds</option>
+        </select>
+      </div>
+      <div class="grow">
+        <div class="name">After the play</div>
+        <select class="sel" id="clips-after">
+          <option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option>
+        </select>
+      </div>
+      <label class="opt">
+        <input type="checkbox" id="clips-audio" />
+        <span class="sub">Game sound (what you hear)</span>
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="clips-hotkey" />
+        <span class="sub">Alt+F8 saves the last seconds, in any game</span>
+      </label>
+
+      <div class="sechead" style="display:flex; align-items:center">
+        <span>Your clips</span>
+        <a href="#" id="clips-folder" style="margin-left:auto; text-transform:none; letter-spacing:0; color:#a24fc0; text-decoration:none">Open folder ↗</a>
+      </div>
+      <div class="cliplist" id="clips-list"></div>
+      <div class="muted hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
     </div>
 
     <!-- ── Settings ── -->
@@ -332,10 +404,12 @@
       // ── Settings panel open/close. A single view flag drives visibility so the
       //    status poll (which also toggles panels) can't fight it. ──
       let settingsOpen = false;
+      let clipsOpen = false;
       function applyView(linked) {
         $("panel-link").classList.toggle("hide", linked);
-        $("panel-live").classList.toggle("hide", !linked || settingsOpen);
+        $("panel-live").classList.toggle("hide", !linked || settingsOpen || clipsOpen);
         $("panel-settings").classList.toggle("hide", !linked || !settingsOpen);
+        $("panel-clips").classList.toggle("hide", !linked || !clipsOpen);
       }
       $("btn-settings").onclick = () => {
         settingsOpen = true;
@@ -346,6 +420,115 @@
         settingsOpen = false;
         applyView(true);
       };
+
+      // ── Clips: the buffer's state and the saved clips (all on this PC). ──
+      $("btn-clips").onclick = (e) => {
+        e.preventDefault();
+        clipsOpen = true;
+        settingsOpen = false;
+        applyView(true);
+        loadClips(true);
+      };
+      $("clips-back").onclick = () => {
+        clipsOpen = false;
+        applyView(true);
+      };
+      api("config").then((c) => {
+        $("clips-on").checked = c.clipsOn === true;
+        $("clips-audio").checked = c.clipsAudio !== false;
+        $("clips-hotkey").checked = c.clipsHotkey !== false;
+        $("clips-before").value = String(c.clipsBefore || 20);
+        $("clips-after").value = String(c.clipsAfter || 8);
+      });
+      $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());
+      $("clips-audio").onchange = () => api("config", { clipsAudio: $("clips-audio").checked });
+      $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
+      $("clips-before").onchange = () => api("config", { clipsBefore: Number($("clips-before").value) });
+      $("clips-after").onchange = () => api("config", { clipsAfter: Number($("clips-after").value) });
+      $("clips-save").onclick = async () => {
+        $("clips-save").disabled = true;
+        await api("clips", { action: "save" });
+        setTimeout(() => { $("clips-save").disabled = false; loadClips(); }, 1500);
+      };
+      $("clips-folder").onclick = (e) => {
+        e.preventDefault();
+        api("clips", { action: "folder" });
+      };
+      const gameNames = { league: "League", tft: "TFT", cs2: "CS2", valorant: "VALORANT", fortnite: "Fortnite", dota2: "Dota 2", forza: "Forza", roblox: "Roblox", steam: "Steam", pc: "PC", splitcraft: "SplitCraft" };
+      function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB"; }
+      let lastClips = "";
+      async function loadClips(force) {
+        const r = await api("clips");
+        const st = r.state || {};
+        $("clips-dot").className = "rec" + (st.recording ? " on" : "");
+        let main = "Off", sub = "Turn it on and your next game is kept.";
+        if (st.on && !st.ffmpeg) {
+          main = "Can't record yet";
+          sub = "ffmpeg isn't on this PC.";
+        } else if (st.on && st.recording) {
+          main = st.saving ? "Saving a clip…" : "Keeping your last seconds";
+          sub = [gameNames[st.game] || "", st.encoder, st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
+          if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · Alt+F8 is taken by another app";
+        } else if (st.on && st.starting) {
+          main = "Starting…";
+          sub = gameNames[st.game] || "";
+        } else if (st.on) {
+          main = "Ready";
+          sub = "It starts with your next game.";
+        }
+        if (st.on && st.err) sub = st.err;
+        $("clips-main").textContent = main;
+        $("clips-sub").textContent = sub;
+        $("clips-save").classList.toggle("hide", !st.recording);
+        const clips = r.clips || [];
+        const key = JSON.stringify(clips.map((c) => c.id));
+        if (!force && key === lastClips) return;
+        lastClips = key;
+        $("clips-empty").classList.toggle("hide", clips.length > 0);
+        const list = $("clips-list");
+        list.textContent = "";
+        for (const c of clips) {
+          const row = document.createElement("div");
+          row.className = "clip";
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id);
+          img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
+          img.onclick = () => api("clips", { action: "play", id: c.id });
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const ttl = document.createElement("div");
+          ttl.className = "ttl";
+          ttl.textContent = c.title;
+          const when = document.createElement("div");
+          when.className = "when";
+          const d = new Date(c.at);
+          when.textContent = [gameNames[c.game] || "", d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
+          const ops = document.createElement("div");
+          ops.className = "ops";
+          const op = (label, action, cls) => {
+            const a = document.createElement("a");
+            a.href = "#";
+            a.textContent = label;
+            if (cls) a.className = cls;
+            a.onclick = async (e) => {
+              e.preventDefault();
+              if (action === "delete" && a.dataset.sure !== "1") {
+                a.dataset.sure = "1";
+                a.textContent = "Sure? Delete";
+                return;
+              }
+              await api("clips", { action, id: c.id });
+              if (action === "delete") loadClips(true);
+            };
+            return a;
+          };
+          ops.append(op("Play", "play"), op("Folder", "reveal"), op("Delete", "delete", "del"));
+          meta.append(ttl, when, ops);
+          row.append(img, meta);
+          list.append(row);
+        }
+      }
 
       // ── Per-game list. Local only: turning a game off keeps it off the
       //    profile and Discord (the app publishes nothing for that appid). ──
@@ -553,6 +736,9 @@
           $("pfp-txt").textContent = initial;
         }
 
+        $("clips-row").classList.toggle("hide", !s.clips);
+        if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
+
         running = s.running;
         $("btn-toggle").textContent = running ? "Stop" : "Start";
         // Linux builds don't read League: drop the mention.
@@ -628,6 +814,7 @@
         // Keep the games list current while settings is open, so a game you just
         // launched appears without reopening the panel.
         if (!$("panel-settings").classList.contains("hide")) renderGames();
+        if (clipsOpen) loadClips();
       }
       $("relink").onclick = (e) => {
         e.preventDefault();

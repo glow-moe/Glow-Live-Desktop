@@ -90,6 +90,9 @@ type liveSettings struct {
 	// FallbackBase is a glow.moe address that skips Cloudflare, tried when
 	// glow.moe can't be reached (poster/fallback.go).
 	FallbackBase string `json:"fallbackBase"`
+	// Clips offers the clip buffer to this account (internal/clips). The
+	// member still turns it on in the app.
+	Clips bool `json:"clips"`
 }
 
 // lcuRead is one raw client read: send it under Key, re-read every Every
@@ -1055,6 +1058,8 @@ type Orchestrator struct {
 	cs2SeenAt, cs2Since time.Time            // CS2 open per Steam, for the restart hint
 	flash               momentFlash          // a big play on the Discord status (moments.go)
 	flashSeen           map[string]time.Time // moments already flashed, by key
+	onStatus            func(Status)         // every status set (clips follow the game)
+	onMoment            func(string)         // each big play, once (clips save it)
 	pcScanAt            time.Time            // last process list read for PcGames (tick goroutine only)
 	pcFound             string
 	mirrorsAt           time.Time
@@ -1503,6 +1508,7 @@ func (o *Orchestrator) tick() {
 	if settings.Fortnite {
 		if f, ok := fortnite.Current(); ok {
 			st := Status{Game: "fortnite", InGame: f.InMatch, Detail: fortniteDetail(f), GameName: "Fortnite", Pushes: o.pushes, Delay: effDelay}
+			o.fortniteWin(f, time.Now())
 			o.push(cfg, effDelay, fortnitePayload(f), &st)
 			o.presence(o.appFor("fortnite", orGlow(appFortnite)), o.styled("fortnite", fortniteActivity(f, uname), fortniteVars(f)))
 			o.set(st)
@@ -2005,6 +2011,35 @@ func (o *Orchestrator) OverlayJSON() []byte {
 }
 
 func (o *Orchestrator) emit(s Status) {
+	o.mu.Lock()
+	fn := o.onStatus
+	o.mu.Unlock()
+	if fn != nil {
+		fn(s)
+	}
+}
+
+// ClipsAllowed: glow.moe offers clips to the linked account.
+func (o *Orchestrator) ClipsAllowed() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.cfg.Token != "" && o.settings.Clips
+}
+
+// OnStatus is told every status the app sets (the clip buffer follows the
+// game with it).
+func (o *Orchestrator) OnStatus(fn func(Status)) {
+	o.mu.Lock()
+	o.onStatus = fn
+	o.mu.Unlock()
+}
+
+// OnMoment is told each big play the app catches, once, with its line
+// ("PENTA KILL as Akali"): the clip buffer saves around it.
+func (o *Orchestrator) OnMoment(fn func(text string)) {
+	o.mu.Lock()
+	o.onMoment = fn
+	o.mu.Unlock()
 }
 
 // useApp returns a Discord client connected with appID, reconnecting if the app

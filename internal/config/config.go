@@ -62,6 +62,16 @@ type Config struct {
 	// closed.
 	LastVersion  string `json:"lastVersion,omitempty"`
 	WhatsNewSeen string `json:"whatsNewSeen,omitempty"`
+	// Clips: a rolling buffer of the game while one is live, saved as a clip
+	// around a big play or on the clip key. Off until the member turns it on,
+	// and only offered where glow.moe allows it for the account. The clips stay
+	// on this PC (ClipsDir, "" = Videos\Glow L!VE Clips).
+	ClipsOn     bool   `json:"clipsOn"`
+	ClipsBefore int    `json:"clipsBefore"` // seconds before the moment
+	ClipsAfter  int    `json:"clipsAfter"`  // seconds after it
+	ClipsAudio  bool   `json:"clipsAudio"`  // the game's sound (what you hear)
+	ClipsHotkey bool   `json:"clipsHotkey"` // Alt+F8 saves the last seconds
+	ClipsDir    string `json:"clipsDir,omitempty"`
 	// SeenGames is every Steam game this app has watched run, so the settings can
 	// list them for the per-game toggle. Purely local; never sent to glow.
 	SeenGames []SeenGame `json:"seenGames"`
@@ -93,6 +103,10 @@ func Default() Config {
 		HideOnGame:         true,
 		AutoUpdate:         true,
 		AutoStart:          true, // launch with the computer, straight into the tray
+		ClipsBefore:        20,
+		ClipsAfter:         8,
+		ClipsAudio:         true,
+		ClipsHotkey:        true,
 	}
 }
 

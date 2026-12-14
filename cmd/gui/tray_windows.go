@@ -144,6 +144,20 @@ static void glow_add_tray(HWND hwnd, int balloon) {
     }
 }
 
+// glow_notify pops a quiet notice from the tray icon ("Clip saved"). Windows
+// holds it while a game is full screen and shows it in the notification
+// center instead.
+static void glow_notify(const wchar_t *title, const wchar_t *text) {
+    if (!g_trayHwnd) return;
+    NOTIFYICONDATAW nid;
+    glow_fill(&nid, g_trayHwnd);
+    nid.uFlags = NIF_INFO;
+    nid.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
+    lstrcpynW(nid.szInfoTitle, title, 64);
+    lstrcpynW(nid.szInfo, text, 256);
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
 static void glow_del_tray(HWND hwnd) {
     NOTIFYICONDATAW nid;
     glow_fill(&nid, hwnd);
@@ -394,6 +408,19 @@ func peekWindow(win unsafe.Pointer) {
 // userBusy reports a full-screen app, presentation mode or quiet hours.
 func userBusy() bool {
 	return C.glow_busy() != 0
+}
+
+// trayNotify pops a tray notice. Runs on the GUI thread.
+func trayNotify(title, text string) {
+	t, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		return
+	}
+	x, err := syscall.UTF16PtrFromString(text)
+	if err != nil {
+		return
+	}
+	C.glow_notify((*C.wchar_t)(unsafe.Pointer(t)), (*C.wchar_t)(unsafe.Pointer(x)))
 }
 
 // trayUpdate pushes the status line, tooltip and alert state to the tray.

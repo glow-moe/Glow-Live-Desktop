@@ -1,0 +1,739 @@
+// Package clips keeps the last minute or so of the game in a rolling buffer
+// and turns it into a clip when a big play happens (a penta, an ace) or the
+// member presses the clip key. Clips stay on this PC, in the member's Videos
+// folder; nothing here uploads anything.
+//
+// The recorder is ffmpeg: the screen through Desktop Duplication, encoded on
+// the GPU when there is one, written as 2 second MPEG-TS pieces that wrap
+// around. Saving a clip copies the pieces around the moment and joins them
+// without encoding again, so it costs a second of disk work, not a re-encode.
+package clips
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/glow-moe/glow-collector/internal/applog"
+)
+
+const (
+	segSeconds = 2  // length of one buffer piece
+	segWrap    = 40 // pieces kept, so the buffer holds 80 seconds
+	maxClipSec = 60 // a run of moments merges into one clip up to this long
+	keepClips  = 100
+	keepBytes  = 10 << 30 // 10 GB of clips before the oldest go
+	// The buffer keeps running this long after a game ends, so a moment read
+	// from the end of game screen still has its seconds.
+	stopGrace = 20 * time.Second
+)
+
+// Settings is the member's choice, from the app's config.
+type Settings struct {
+	On     bool
+	Before int // seconds kept before the moment
+	After  int // seconds kept after it
+	Audio  bool
+	Hotkey bool
+	Dir    string // where clips go; "" = Videos\Glow L!VE Clips
+}
+
+// Clip is one saved clip, as the app lists it.
+type Clip struct {
+	ID      string  `json:"id"` // file name without the extension
+	Title   string  `json:"title"`
+	Game    string  `json:"game"`
+	At      int64   `json:"at"` // when the moment happened, unix ms
+	Seconds float64 `json:"seconds"`
+	Bytes   int64   `json:"bytes"`
+	Auto    bool    `json:"auto"` // caught by the app, not the clip key
+}
+
+// State is what the app window shows.
+type State struct {
+	Supported bool   `json:"supported"` // this OS can record
+	Allowed   bool   `json:"allowed"`   // glow.moe turned clips on for this account
+	On        bool   `json:"on"`
+	FFmpeg    bool   `json:"ffmpeg"`
+	Recording bool   `json:"recording"`
+	Starting  bool   `json:"starting"`
+	Game      string `json:"game"`
+	Encoder   string `json:"encoder"`
+	Audio     bool   `json:"audio"` // game sound is in the buffer
+	Saving    bool   `json:"saving"`
+	Hotkey    string `json:"hotkey"` // "" when the key couldn't be taken
+	Err       string `json:"err"`
+	Dir       string `json:"dir"`
+	Before    int    `json:"before"`
+	After     int    `json:"after"`
+}
+
+// recorder is the running buffer (record_windows.go; other systems have none).
+type recorder interface {
+	ringDir() string
+	encoder() string
+	audio() bool
+	alive() bool
+	errText() string
+	stop()
+}
+
+type pendingSave struct {
+	title string
+	game  string
+	auto  bool
+	at    time.Time // the first moment
+	end   time.Time // keep recording until here
+	first time.Time // the clip starts here
+}
+
+// Manager owns the buffer and the saved clips. Safe from any goroutine.
+type Manager struct {
+	mu        sync.Mutex
+	allowed   bool
+	set       Settings
+	game      string
+	live      bool
+	rec       recorder
+	encName   string // the encoder that worked last time, tried first
+	stopAt    time.Time
+	retryAt   time.Time
+	pending   *pendingSave
+	saving    bool
+	starting  bool // a buffer is being started (startLocked)
+	lastErr   string
+	hotkey    string
+	hotkeyOff func()
+	onSaved   func(Clip)
+}
+
+// New makes a manager; nothing records until Allow, the setting and a game.
+func New() *Manager { return &Manager{} }
+
+// OnSaved is called (off the caller's goroutine) for each new clip.
+func (m *Manager) OnSaved(fn func(Clip)) {
+	m.mu.Lock()
+	m.onSaved = fn
+	m.mu.Unlock()
+}
+
+// Allow is glow.moe's switch for this account (owner only while it's new).
+func (m *Manager) Allow(on bool) {
+	m.mu.Lock()
+	m.allowed = on
+	m.mu.Unlock()
+	m.apply()
+}
+
+// SetSettings applies the member's settings.
+func (m *Manager) SetSettings(s Settings) {
+	if s.Before < 5 {
+		s.Before = 5
+	}
+	if s.Before > 40 {
+		s.Before = 40
+	}
+	if s.After < 2 {
+		s.After = 2
+	}
+	if s.After > 15 {
+		s.After = 15
+	}
+	m.mu.Lock()
+	// Sound on or off needs a new buffer; it starts again on the next apply.
+	if m.rec != nil && m.set.Audio != s.Audio && m.pending == nil && !m.saving {
+		m.rec.stop()
+		m.rec = nil
+	}
+	m.set = s
+	m.mu.Unlock()
+	m.apply()
+}
+
+// Game is told what the app is reading, on every status change. The buffer
+// runs while a game is live and the member has clips on.
+func (m *Manager) Game(game string, live bool) {
+	m.mu.Lock()
+	m.game, m.live = game, live && Recordable(game)
+	m.mu.Unlock()
+	m.apply()
+}
+
+// Follow is Allow and Game at once (the app's status, every tick).
+func (m *Manager) Follow(allowed bool, game string, live bool) {
+	m.mu.Lock()
+	m.allowed = allowed
+	m.game, m.live = game, live && Recordable(game)
+	m.mu.Unlock()
+	m.apply()
+}
+
+// Recordable is the games worth a buffer: things played, not anime or music.
+func Recordable(game string) bool {
+	switch game {
+	case "", "anime", "manga", "music":
+		return false
+	}
+	return true
+}
+
+// Moment saves a clip around a big play the app caught.
+func (m *Manager) Moment(title string) { m.save(title, true) }
+
+// SaveNow saves the last seconds right away (the clip key, or the window).
+func (m *Manager) SaveNow() bool { return m.save("", false) }
+
+func (m *Manager) save(title string, auto bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rec == nil || !m.rec.alive() {
+		return false
+	}
+	now := time.Now()
+	after := time.Duration(m.set.After) * time.Second
+	if !auto {
+		after = 2 * time.Second
+	}
+	if p := m.pending; p != nil {
+		// Another moment while the last one is still being recorded: one clip
+		// that runs to the end of both, as long as it stays under a minute.
+		if end := now.Add(after); end.Sub(p.first) <= maxClipSec*time.Second && end.After(p.end) {
+			p.end = end
+		}
+		if auto && !p.auto {
+			p.title, p.auto = title, true
+		}
+		return true
+	}
+	if m.saving {
+		return false
+	}
+	before := time.Duration(m.set.Before) * time.Second
+	m.pending = &pendingSave{title: title, game: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
+	go m.finish(m.rec)
+	return true
+}
+
+// finish waits out the seconds after the moment, then writes the clip.
+func (m *Manager) finish(rec recorder) {
+	for {
+		m.mu.Lock()
+		p := m.pending
+		wait := time.Until(p.end)
+		m.mu.Unlock()
+		if wait <= 0 {
+			break
+		}
+		time.Sleep(wait)
+	}
+	m.mu.Lock()
+	p := m.pending
+	m.pending = nil
+	m.saving = true
+	dir := m.libraryDirLocked()
+	m.mu.Unlock()
+
+	clip, err := writeClip(rec.ringDir(), dir, *p)
+	m.mu.Lock()
+	m.saving = false
+	if err != nil {
+		m.lastErr = "Couldn't save the clip: " + err.Error()
+		applog.Printf("clips: save failed: %v", err)
+	} else {
+		m.lastErr = ""
+		applog.Printf("clips: saved %s (%.0fs, %d bytes)", clip.ID, clip.Seconds, clip.Bytes)
+	}
+	cb := m.onSaved
+	m.mu.Unlock()
+	m.apply() // a stop held back for this save can go now
+	if err == nil {
+		prune(dir)
+		if cb != nil {
+			cb(clip)
+		}
+	}
+}
+
+// apply starts or stops the buffer to match the settings and the game.
+func (m *Manager) apply() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	want := m.allowed && m.set.On && Supported()
+	m.applyHotkeyLocked(want && m.set.Hotkey)
+	if !want {
+		m.stopLocked()
+		return
+	}
+	if m.rec != nil && !m.rec.alive() {
+		// ffmpeg went away (the game took the GPU, a driver reset): note it and
+		// try again in a bit.
+		if e := m.rec.errText(); e != "" {
+			m.lastErr = e
+		}
+		m.rec.stop()
+		m.rec = nil
+		m.retryAt = time.Now().Add(30 * time.Second)
+	}
+	if m.live {
+		m.stopAt = time.Time{}
+		if m.rec == nil && time.Now().After(m.retryAt) {
+			m.startLocked()
+		}
+		return
+	}
+	if m.rec == nil {
+		return
+	}
+	if m.stopAt.IsZero() {
+		m.stopAt = time.Now().Add(stopGrace)
+		time.AfterFunc(stopGrace+time.Second, m.apply)
+		return
+	}
+	if time.Now().After(m.stopAt) && m.pending == nil && !m.saving {
+		m.stopLocked()
+	}
+}
+
+// startLocked starts the buffer off the caller's goroutine: trying the
+// encoders takes a second or more, and the caller is the app's game loop.
+func (m *Manager) startLocked() {
+	if m.starting {
+		return
+	}
+	ff := FindFFmpeg()
+	if ff == "" {
+		m.lastErr = "ffmpeg isn't installed"
+		m.retryAt = time.Now().Add(time.Minute)
+		return
+	}
+	m.starting = true
+	prefer, audio := m.encName, m.set.Audio
+	go func() {
+		rec, err := startRecorder(ff, prefer, audio)
+		m.mu.Lock()
+		m.starting = false
+		if err != nil {
+			m.lastErr = err.Error()
+			m.retryAt = time.Now().Add(time.Minute)
+			m.mu.Unlock()
+			applog.Printf("clips: buffer didn't start: %v", err)
+			return
+		}
+		// The game ended, or clips went off, while it was starting.
+		if !m.allowed || !m.set.On || !m.live {
+			m.mu.Unlock()
+			rec.stop()
+			return
+		}
+		m.rec = rec
+		m.encName = rec.encoder()
+		m.lastErr = ""
+		game := m.game
+		m.mu.Unlock()
+		applog.Printf("clips: buffer on (%s, audio %v) for %s", rec.encoder(), rec.audio(), game)
+	}()
+}
+
+func (m *Manager) stopLocked() {
+	m.stopAt = time.Time{}
+	if m.rec == nil || m.pending != nil || m.saving {
+		return
+	}
+	m.rec.stop()
+	m.rec = nil
+	applog.Printf("clips: buffer off")
+}
+
+func (m *Manager) applyHotkeyLocked(want bool) {
+	if want && m.hotkeyOff == nil {
+		off, name, err := registerHotkey(func() { m.SaveNow() })
+		if err != nil {
+			m.hotkey = ""
+			m.hotkeyOff = func() {} // don't retry every status tick
+			applog.Printf("clips: clip key not taken: %v", err)
+			return
+		}
+		m.hotkey, m.hotkeyOff = name, off
+	}
+	if !want && m.hotkeyOff != nil {
+		m.hotkeyOff()
+		m.hotkeyOff, m.hotkey = nil, ""
+	}
+}
+
+// Close stops everything (the app is quitting).
+func (m *Manager) Close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.hotkeyOff != nil {
+		m.hotkeyOff()
+		m.hotkeyOff = nil
+	}
+	if m.rec != nil {
+		m.rec.stop()
+		// The app is going away: take the buffer with it now, not later.
+		for i := 0; i < 20; i++ {
+			if err := os.RemoveAll(m.rec.ringDir()); err == nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		m.rec = nil
+	}
+}
+
+// State is a copy of what the window shows.
+func (m *Manager) State() State {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := State{
+		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
+		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, Err: m.lastErr,
+		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After,
+	}
+	s.FFmpeg = s.Supported && FindFFmpeg() != ""
+	if m.rec != nil && m.rec.alive() {
+		s.Recording, s.Encoder, s.Audio = true, m.rec.encoder(), m.rec.audio()
+	}
+	return s
+}
+
+func (m *Manager) libraryDirLocked() string {
+	if m.set.Dir != "" {
+		return m.set.Dir
+	}
+	return DefaultDir()
+}
+
+// LibraryDir is where the clips are.
+func (m *Manager) LibraryDir() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.libraryDirLocked()
+}
+
+// List is the saved clips, newest first.
+func (m *Manager) List() []Clip { return list(m.LibraryDir()) }
+
+// Path is a clip's video (ext "mp4") or picture (ext "jpg"), only for a clip
+// that's in the library.
+func (m *Manager) Path(id, ext string) (string, bool) {
+	if !validID(id) || (ext != "mp4" && ext != "jpg") {
+		return "", false
+	}
+	p := filepath.Join(m.LibraryDir(), id+"."+ext)
+	if _, err := os.Stat(p); err != nil {
+		return "", false
+	}
+	return p, true
+}
+
+// Delete removes a clip and its sidecars.
+func (m *Manager) Delete(id string) bool {
+	if !validID(id) {
+		return false
+	}
+	dir := m.LibraryDir()
+	if _, err := os.Stat(filepath.Join(dir, id+".json")); err != nil {
+		return false // only clips this app made
+	}
+	for _, ext := range []string{".mp4", ".jpg", ".json"} {
+		_ = os.Remove(filepath.Join(dir, id+ext))
+	}
+	return true
+}
+
+func validID(id string) bool {
+	return id != "" && !strings.ContainsAny(id, `/\:*?"<>|`) && !strings.Contains(id, "..")
+}
+
+// ── ffmpeg ──
+
+// FindFFmpeg is the ffmpeg the app uses: one next to the app or in its
+// settings folder, else the one on PATH. "" when there is none.
+func FindFFmpeg() string {
+	name := "ffmpeg"
+	if exeSuffix != "" {
+		name += exeSuffix
+	}
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if base, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(base, "glow-collector", "ffmpeg"))
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		return p
+	}
+	return ""
+}
+
+// ── writing a clip ──
+
+type segFile struct {
+	path string
+	mod  time.Time
+	size int64
+}
+
+func ringFiles(dir string) []segFile {
+	ents, _ := os.ReadDir(dir)
+	var out []segFile
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".ts") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.Size() == 0 {
+			continue
+		}
+		out = append(out, segFile{path: filepath.Join(dir, e.Name()), mod: info.ModTime(), size: info.Size()})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].mod.Before(out[j].mod) })
+	return out
+}
+
+// pickSegments is the buffer pieces that cover from..to, oldest first. A piece
+// ends at its file time and starts where the one before it ended. ready is
+// false while the newest piece, still being written, holds part of the span.
+func pickSegments(files []segFile, from, to time.Time) (picked []segFile, start time.Time, ready bool) {
+	if len(files) == 0 {
+		return nil, time.Time{}, false
+	}
+	n := len(files)
+	newestStart := files[n-1].mod.Add(-segSeconds * time.Second)
+	if n > 1 {
+		newestStart = files[n-2].mod
+	}
+	if newestStart.Before(to) {
+		return nil, time.Time{}, false // the piece holding the end is still open
+	}
+	for i := 0; i < n-1; i++ {
+		begin := files[i].mod.Add(-segSeconds * time.Second)
+		if i > 0 {
+			begin = files[i-1].mod
+		}
+		if files[i].mod.After(from) && begin.Before(to) {
+			if len(picked) == 0 {
+				start = begin
+			}
+			picked = append(picked, files[i])
+		}
+	}
+	return picked, start, len(picked) > 0
+}
+
+type clipMeta struct {
+	Title   string  `json:"title"`
+	Game    string  `json:"game"`
+	At      int64   `json:"at"`
+	Seconds float64 `json:"seconds"`
+	Auto    bool    `json:"auto"`
+	// Offset is where in the clip the moment is, in seconds (the picture).
+	Offset float64 `json:"offset"`
+}
+
+func writeClip(ring, dir string, p pendingSave) (Clip, error) {
+	var picked []segFile
+	var start time.Time
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		var ready bool
+		picked, start, ready = pickSegments(ringFiles(ring), p.first, p.end)
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			return Clip{}, errors.New("the buffer has nothing for that moment")
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return Clip{}, err
+	}
+	// Copy the pieces first: the buffer keeps writing while ffmpeg joins them.
+	work, err := os.MkdirTemp("", "glow-clip-")
+	if err != nil {
+		return Clip{}, err
+	}
+	defer os.RemoveAll(work)
+	var list strings.Builder
+	for i, f := range picked {
+		dst := filepath.Join(work, fmt.Sprintf("%03d.ts", i))
+		if err := copyFile(f.path, dst); err != nil {
+			return Clip{}, err
+		}
+		fmt.Fprintf(&list, "file '%s'\n", filepath.ToSlash(dst))
+	}
+	listPath := filepath.Join(work, "list.txt")
+	if err := os.WriteFile(listPath, []byte(list.String()), 0o644); err != nil {
+		return Clip{}, err
+	}
+
+	id := clipID(p, dir)
+	out := filepath.Join(dir, id+".mp4")
+	ff := FindFFmpeg()
+	if ff == "" {
+		return Clip{}, errors.New("ffmpeg isn't installed")
+	}
+	if b, err := run(ff, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listPath,
+		"-c", "copy", "-movflags", "+faststart", out); err != nil {
+		_ = os.Remove(out)
+		return Clip{}, fmt.Errorf("%v: %s", err, lastLine(b))
+	}
+	seconds := picked[len(picked)-1].mod.Sub(start).Seconds()
+	offset := p.at.Sub(start).Seconds()
+	if offset < 0 || offset > seconds {
+		offset = seconds / 2
+	}
+	_, _ = run(ff, "-hide_banner", "-loglevel", "error", "-y", "-ss", fmt.Sprintf("%.2f", offset), "-i", out,
+		"-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", filepath.Join(dir, id+".jpg"))
+
+	title := p.title
+	if title == "" {
+		title = "Clip"
+	}
+	meta := clipMeta{Title: title, Game: p.game, At: p.at.UnixMilli(), Seconds: seconds, Auto: p.auto, Offset: offset}
+	b, _ := json.MarshalIndent(meta, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, id+".json"), b, 0o644); err != nil {
+		return Clip{}, err
+	}
+	var size int64
+	if st, err := os.Stat(out); err == nil {
+		size = st.Size()
+	}
+	return Clip{ID: id, Title: title, Game: p.game, At: meta.At, Seconds: seconds, Bytes: size, Auto: p.auto}, nil
+}
+
+// clipID names the file after the time and the moment, and never reuses one.
+func clipID(p pendingSave, dir string) string {
+	name := p.at.Format("2006-01-02 15-04-05")
+	if t := safeName(p.title); t != "" {
+		name += " " + t
+	} else if g := safeName(GameLabel(p.game)); g != "" {
+		name += " " + g
+	}
+	id := name
+	for i := 2; ; i++ {
+		if _, err := os.Stat(filepath.Join(dir, id+".mp4")); os.IsNotExist(err) {
+			return id
+		}
+		id = fmt.Sprintf("%s (%d)", name, i)
+	}
+}
+
+func safeName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || r < 32 {
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(strings.Trim(s, "."))
+	if r := []rune(s); len(r) > 60 {
+		s = strings.TrimSpace(string(r[:60]))
+	}
+	return s
+}
+
+// GameLabel names a game for a clip made with the clip key.
+func GameLabel(game string) string {
+	switch game {
+	case "league":
+		return "League"
+	case "tft":
+		return "TFT"
+	case "cs2":
+		return "CS2"
+	case "valorant":
+		return "VALORANT"
+	case "fortnite":
+		return "Fortnite"
+	case "dota2":
+		return "Dota 2"
+	case "forza":
+		return "Forza"
+	case "roblox":
+		return "Roblox"
+	case "splitcraft":
+		return "SplitCraft"
+	}
+	return ""
+}
+
+func list(dir string) []Clip {
+	ents, _ := os.ReadDir(dir)
+	var out []Clip
+	for _, e := range ents {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		id := strings.TrimSuffix(name, ".json")
+		st, err := os.Stat(filepath.Join(dir, id+".mp4"))
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		var meta clipMeta
+		if json.Unmarshal(b, &meta) != nil {
+			continue
+		}
+		out = append(out, Clip{ID: id, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
+	return out
+}
+
+// prune drops the oldest clips past keepClips or keepBytes. Only clips this
+// app made (they have the .json beside them) are ever removed.
+func prune(dir string) {
+	all := list(dir)
+	var total int64
+	for i, c := range all {
+		total += c.Bytes
+		if i < keepClips && total <= keepBytes {
+			continue
+		}
+		for _, ext := range []string{".mp4", ".jpg", ".json"} {
+			_ = os.Remove(filepath.Join(dir, c.ID+ext))
+		}
+		applog.Printf("clips: removed old clip %s", c.ID)
+	}
+}
+
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
+}
+
+func run(name string, args ...string) ([]byte, error) {
+	cmd := exec.Command(name, args...)
+	hideWindow(cmd)
+	return cmd.CombinedOutput()
+}
+
+func lastLine(b []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}

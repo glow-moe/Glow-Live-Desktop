@@ -1,0 +1,265 @@
+//go:build windows
+
+package clips
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+const exeSuffix = ".exe"
+
+// Supported: Windows records (Desktop Duplication + WASAPI loopback).
+func Supported() bool { return true }
+
+// DefaultDir is Videos\Glow L!VE Clips (the member's own Videos folder,
+// wherever they moved it).
+func DefaultDir() string {
+	if p, err := windows.KnownFolderPath(windows.FOLDERID_Videos, 0); err == nil && p != "" {
+		return filepath.Join(p, "Glow L!VE Clips")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Videos", "Glow L!VE Clips")
+}
+
+func hideWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+}
+
+// An encoder is the filter after the screen grab plus the codec arguments.
+// GPU encoders take the captured frames straight from the GPU; the others
+// copy them down first.
+type encoder struct {
+	name   string
+	filter string // appended after ddagrab
+	fps    int
+	args   []string
+}
+
+var encoders = []encoder{
+	{name: "NVIDIA NVENC", fps: 60, args: []string{"-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
+	{name: "AMD AMF", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
+	{name: "AMD AMF", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
+	{name: "Intel Quick Sync", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
+	// No GPU encoder: 720p30 on the CPU, light enough to leave the game alone.
+	{name: "CPU (x264)", filter: ",hwdownload,format=bgra,scale=1280:-2", fps: 30, args: []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p"}},
+}
+
+func (e encoder) grab() string {
+	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
+}
+
+// probe runs the encoder on a few real frames: the only sure way to know a
+// driver takes it.
+func probe(ff string, e encoder) error {
+	args := []string{"-hide_banner", "-loglevel", "warning", "-filter_complex", e.grab(), "-map", "[v]", "-frames:v", "8"}
+	args = append(args, e.args...)
+	args = append(args, "-f", "null", "-")
+	cmd := exec.Command(ff, args...)
+	hideWindow(cmd)
+	done := make(chan error, 1)
+	var out bytes.Buffer
+	cmd.Stderr = &out
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("%s: %s", e.name, firstProblem(out.Bytes()))
+		}
+		return nil
+	case <-time.After(8 * time.Second):
+		_ = cmd.Process.Kill()
+		return fmt.Errorf("%s: timed out", e.name)
+	}
+}
+
+// firstProblem is the line that says why, not the "nothing was written"
+// ffmpeg ends on.
+func firstProblem(b []byte) string {
+	for _, l := range strings.Split(string(b), "\n") {
+		low := strings.ToLower(l)
+		if strings.Contains(low, "denied") || strings.Contains(low, "ddagrab") || strings.Contains(low, "cannot load") || strings.Contains(low, "no capable devices") || strings.Contains(low, "not supported") {
+			return strings.TrimSpace(l)
+		}
+	}
+	return lastLine(b)
+}
+
+type winRecorder struct {
+	dir   string
+	enc   string
+	cmd   *exec.Cmd
+	sound *loopback
+
+	mu   sync.Mutex
+	dead bool
+	err  string
+	tail bytes.Buffer // ffmpeg's last words, for the error line
+}
+
+func (r *winRecorder) ringDir() string { return r.dir }
+func (r *winRecorder) encoder() string { return r.enc }
+func (r *winRecorder) audio() bool     { return r.sound != nil }
+
+func (r *winRecorder) alive() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !r.dead
+}
+
+func (r *winRecorder) errText() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
+
+func (r *winRecorder) stop() {
+	r.mu.Lock()
+	r.dead = true
+	r.mu.Unlock()
+	if r.sound != nil {
+		r.sound.close()
+	}
+	if r.cmd != nil && r.cmd.Process != nil {
+		_ = r.cmd.Process.Kill()
+	}
+	// The pieces are only a buffer; they go with it.
+	go func(dir string) {
+		time.Sleep(time.Second)
+		_ = os.RemoveAll(dir)
+	}(r.dir)
+}
+
+// tailWriter keeps the end of ffmpeg's error output.
+type tailWriter struct{ r *winRecorder }
+
+func (t tailWriter) Write(p []byte) (int, error) {
+	t.r.mu.Lock()
+	defer t.r.mu.Unlock()
+	t.r.tail.Write(p)
+	if t.r.tail.Len() > 4096 {
+		b := t.r.tail.Bytes()
+		keep := append([]byte(nil), b[len(b)-2048:]...)
+		t.r.tail.Reset()
+		t.r.tail.Write(keep)
+	}
+	return len(p), nil
+}
+
+func startRecorder(ff, prefer string, withAudio bool) (recorder, error) {
+	var enc *encoder
+	var errs []string
+	order := make([]encoder, 0, len(encoders))
+	for _, e := range encoders {
+		if e.name == prefer {
+			order = append([]encoder{e}, order...)
+		} else {
+			order = append(order, e)
+		}
+	}
+	for i := range order {
+		if err := probe(ff, order[i]); err != nil {
+			errs = append(errs, err.Error())
+			continue
+		}
+		enc = &order[i]
+		break
+	}
+	if enc == nil {
+		all := strings.Join(errs, "; ")
+		if strings.Contains(strings.ToLower(all), "access denied") {
+			// The lock screen, a sign-in or UAC prompt: Windows keeps those out
+			// of screen capture. It's tried again in a minute.
+			return nil, errors.New("Windows isn't letting the screen be recorded right now (locked or on a sign-in screen)")
+		}
+		return nil, errors.New("This PC's screen couldn't be recorded (" + all + ")")
+	}
+
+	// A buffer left by a run that didn't get to clean up (the app was killed,
+	// the PC went off) is screen recording sitting in temp: it goes first.
+	if old, _ := filepath.Glob(filepath.Join(os.TempDir(), "glow-clips-buffer-*")); len(old) > 0 {
+		for _, d := range old {
+			_ = os.RemoveAll(d)
+		}
+	}
+	dir, err := os.MkdirTemp("", "glow-clips-buffer-")
+	if err != nil {
+		return nil, err
+	}
+	r := &winRecorder{dir: dir, enc: enc.name}
+
+	var sound *loopback
+	if withAudio {
+		if sound, err = openLoopback(); err != nil {
+			sound = nil // no sound device: record the picture anyway
+		}
+	}
+
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats"}
+	if sound != nil {
+		args = append(args, "-thread_queue_size", "1024", "-f", sound.format, "-ar", fmt.Sprint(sound.rate), "-ac", fmt.Sprint(sound.channels), "-i", "pipe:0")
+	}
+	args = append(args, "-filter_complex", enc.grab(), "-map", "[v]")
+	if sound != nil {
+		args = append(args, "-map", "0:a")
+	}
+	args = append(args, enc.args...)
+	if sound != nil {
+		args = append(args, "-c:a", "aac", "-b:a", "160k", "-ac", "2")
+	}
+	args = append(args, "-f", "segment", "-segment_time", fmt.Sprint(segSeconds), "-segment_wrap", fmt.Sprint(segWrap),
+		"-reset_timestamps", "1", "-segment_format", "mpegts", filepath.Join(dir, "ring%02d.ts"))
+
+	cmd := exec.Command(ff, args...)
+	hideWindow(cmd)
+	cmd.Stderr = tailWriter{r}
+	var stdin io.WriteCloser
+	if sound != nil {
+		if stdin, err = cmd.StdinPipe(); err != nil {
+			sound.close()
+			return nil, err
+		}
+	}
+	if err := cmd.Start(); err != nil {
+		if sound != nil {
+			sound.close()
+		}
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	r.cmd = cmd
+	if sound != nil {
+		r.sound = sound
+		go sound.pump(stdin)
+	}
+	go func() {
+		err := cmd.Wait()
+		r.mu.Lock()
+		if !r.dead {
+			r.dead = true
+			r.err = "The recorder stopped: " + lastLine(r.tail.Bytes())
+			if r.tail.Len() == 0 && err != nil {
+				r.err = "The recorder stopped: " + err.Error()
+			}
+		}
+		r.mu.Unlock()
+		if sound != nil {
+			sound.close()
+		}
+	}()
+	return r, nil
+}

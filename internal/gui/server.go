@@ -18,6 +18,7 @@ import (
 
 	"github.com/glow-moe/glow-collector/internal/applog"
 	"github.com/glow-moe/glow-collector/internal/autostart"
+	"github.com/glow-moe/glow-collector/internal/clips"
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/install"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
@@ -59,6 +60,9 @@ type Server struct {
 	// an update until closed.
 	whatsNew      string
 	whatsNewNotes []string
+	// clips is the clip buffer (clips.go); notify pops a tray notice.
+	clips  *clips.Manager
+	notify func(title, text string)
 }
 
 // SetPeekWindow registers the no-focus show the update prompt uses.
@@ -232,6 +236,7 @@ func NewServer(cfg config.Config, version string) *Server {
 	// that are too old (forced update).
 	poster.SetVersion(version)
 	s := &Server{cfg: cfg, version: version, orch: orchestrator.New(cfg)}
+	s.wireClips()
 	s.orch.OnSeenGame(s.recordSeenGame)
 	s.orch.OnUnlinked(s.dropLink)
 	go s.watchUpdates()
@@ -464,6 +469,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/whats-new-seen", s.hWhatsNewSeen)
 	mux.HandleFunc("/api/export-logs", s.hExportLogs)
 	mux.HandleFunc("/api/open-onboarding", s.hOpenOnboarding)
+	mux.HandleFunc("/api/clips", s.hClips)
+	mux.HandleFunc("/api/clip-file", s.hClipFile)
 	// Local OBS overlay data: the overlay page (below, or the glow.moe page with
 	// ?src=local) reads the current masked League snapshot from here instead of
 	// polling glow.moe, so the ~2s live poll never touches our server.
@@ -600,7 +607,9 @@ func (s *Server) hStatus(w http.ResponseWriter, _ *http.Request) {
 		"running":   s.orch.Running(),
 		"status":    s.orch.Status(),
 		"league":    orchestrator.LeagueSupported(),
-		"update":    map[string]any{"version": s.updateVer, "url": update.ReleasesPage},
+		// The clips button shows once glow.moe offers clips to this account.
+		"clips":  s.orch.ClipsAllowed() && clips.Supported(),
+		"update": map[string]any{"version": s.updateVer, "url": update.ReleasesPage},
 	}
 	s.mu.Unlock()
 	// Recover the name/avatar if the startup whoami came back empty (cold network).
@@ -627,6 +636,11 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			StartHidden        *bool `json:"startHidden"`
 			HideOnGame         *bool `json:"hideOnGame"`
 			AutoUpdate         *bool `json:"autoUpdate"`
+			ClipsOn            *bool `json:"clipsOn"`
+			ClipsBefore        *int  `json:"clipsBefore"`
+			ClipsAfter         *int  `json:"clipsAfter"`
+			ClipsAudio         *bool `json:"clipsAudio"`
+			ClipsHotkey        *bool `json:"clipsHotkey"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -677,6 +691,21 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.AutoUpdate != nil {
 			s.cfg.AutoUpdate = *body.AutoUpdate
 		}
+		if body.ClipsOn != nil {
+			s.cfg.ClipsOn = *body.ClipsOn
+		}
+		if body.ClipsBefore != nil {
+			s.cfg.ClipsBefore = *body.ClipsBefore
+		}
+		if body.ClipsAfter != nil {
+			s.cfg.ClipsAfter = *body.ClipsAfter
+		}
+		if body.ClipsAudio != nil {
+			s.cfg.ClipsAudio = *body.ClipsAudio
+		}
+		if body.ClipsHotkey != nil {
+			s.cfg.ClipsHotkey = *body.ClipsHotkey
+		}
 		// Per-game hide: one appid on/off. Purely local, never sent to glow.
 		if body.HideGame != nil {
 			s.setGameHiddenLocked(body.HideGame.AppID, body.HideGame.Hidden)
@@ -686,6 +715,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		_ = config.Save(cfg)
 		s.orch.SetConfig(cfg)
+		s.clips.SetSettings(clipSettings(cfg))
 	}
 	s.mu.Lock()
 	out := map[string]any{
@@ -702,6 +732,11 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"startHidden":        s.cfg.StartHidden,
 		"hideOnGame":         s.cfg.HideOnGame,
 		"autoUpdate":         s.cfg.AutoUpdate,
+		"clipsOn":            s.cfg.ClipsOn,
+		"clipsBefore":        s.cfg.ClipsBefore,
+		"clipsAfter":         s.cfg.ClipsAfter,
+		"clipsAudio":         s.cfg.ClipsAudio,
+		"clipsHotkey":        s.cfg.ClipsHotkey,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}
