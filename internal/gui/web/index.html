@@ -130,6 +130,37 @@
       .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
       .cmodal-bg { position: fixed; inset: 0; background: rgba(42, 23, 54, 0.32); z-index: 40; }
       .cmodal { position: fixed; inset: 10px; z-index: 41; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
+      /* The main screen. */
+      .rbtn { width: 36px; height: 36px; flex: 0 0 auto; border-radius: 12px; display: grid; place-items: center; cursor: pointer; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee; transition: 0.15s; }
+      .rbtn:hover { background: #fbefff; border-color: #d9a6ef; transform: translateY(-1px); }
+      .plink { text-decoration: none; }
+      .plink:hover { color: #a24fc0; }
+      #status-box { position: relative; overflow: hidden; transition: 0.2s; }
+      #status-box.islive { background: linear-gradient(120deg, #ffe3f1, #efe3ff); border-color: #ecc7ee; }
+      .gicon { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; display: grid; place-items: center; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(42, 23, 54, 0.08); }
+      .gicon img { width: 22px; height: 22px; object-fit: contain; }
+      .gicon.fill img { width: 100%; height: 100%; object-fit: cover; }
+      .gicon + .dot { position: absolute; left: 41px; top: 38px; width: 8px; height: 8px; border: 2px solid #fff; box-sizing: content-box; animation: none; box-shadow: none; }
+      #btn-toggle.ghost { margin-top: 12px; }
+      #btn-toggle { margin-top: 12px; }
+      .lastclip { all: unset; box-sizing: border-box; width: 100%; margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 7px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; cursor: pointer; }
+      .lastclip:hover { border-color: #d9a6ef; }
+      .lastclip img { width: 64px; height: 36px; border-radius: 8px; object-fit: cover; background: #2a1736; flex: 0 0 auto; }
+      .lc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .lc-t small { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #b89cc6; }
+      .lc-t b { font-size: 12px; color: #2a1736; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lc-when { font-size: 10.5px; color: #9a7fa8; flex: 0 0 auto; }
+      .quiet { margin-top: 12px; display: flex; justify-content: center; gap: 8px; font-size: 11px; color: #c9b3d3; }
+      .quiet a { color: #9a7fa8; text-decoration: none; font-weight: 700; }
+      .quiet a:hover { color: #a24fc0; }
+      .quiet a.on { color: #b8620a; }
+      html.dark .rbtn { color: #e0b3f5; background: #2a1d33; border-color: #3d2c48; }
+      html.dark #status-box.islive { background: linear-gradient(120deg, #3a1d36, #2a1f45); border-color: #4a3159; }
+      html.dark .gicon { background: #fff; }
+      html.dark .gicon + .dot { border-color: #241b2d; }
+      html.dark .lastclip { background: #1c1524; border-color: #30243b; }
+      html.dark .lc-t b { color: #f6eefb; }
+      html.dark .quiet a { color: #a493b2; }
       /* Scrollbars in the app's colors. */
       ::-webkit-scrollbar { width: 10px; height: 10px; }
       ::-webkit-scrollbar-track { background: transparent; }
@@ -331,21 +362,24 @@
       </div>
     </div>
 
-    <!-- ── Linked ── -->
+    <!-- ── Linked: who, what's live, start/stop, the last clip ── -->
     <div class="card hide" id="panel-live">
       <div class="row">
         <div class="pfp" id="pfp"><img id="pfp-img" alt="" hidden /><span id="pfp-txt">?</span></div>
-        <div>
+        <div style="flex:1; min-width:0">
           <div class="uname" id="uname">@you</div>
-          <div class="sub">linked to glow.moe</div>
+          <a href="#" class="sub plink" id="plink" title="Open my page">linked to glow.moe</a>
         </div>
+        <button class="rbtn hide" id="btn-clips" title="Clips" aria-label="Clips"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg></button>
+        <button class="rbtn" id="btn-settings" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
       <div class="note hide" id="noprofile">
         Your glow account has no username yet, so there's no page to show this on.
         <a href="#" id="noprofile-btn">Pick a username ↗</a>
       </div>
 
-      <div class="status">
+      <div class="status" id="status-box">
+        <span class="gicon hide" id="st-icon"></span>
         <span class="dot" id="dot"></span>
         <div style="flex:1; min-width:0">
           <div class="st-main" id="st-main">Idle</div>
@@ -353,19 +387,18 @@
         </div>
       </div>
 
-      <div class="split">
-        <button class="btn ghost" id="btn-toggle">Stop</button>
-        <button class="btn ghost" id="btn-settings" title="Settings" aria-label="Settings" style="flex:0 0 auto; width:auto; padding:0 18px; display:flex; align-items:center; justify-content:center">
-          <!-- settings gear (lucide "settings") -->
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-      </div>
-      <div class="acts2 hide" id="clips-row">
-        <a id="btn-clips" href="#">Clips</a>
-      </div>
-      <div class="acts2">
-        <a id="profhide" href="#">Hide from my profile for 1 hour</a>
-        <a id="relink" href="#">Unlink / switch account</a>
+      <button class="btn" id="btn-toggle">Stop</button>
+
+      <button class="lastclip hide" id="lastclip" type="button">
+        <img id="lastclip-img" alt="" />
+        <span class="lc-t"><small>Last clip</small><b id="lastclip-title"></b></span>
+        <span class="lc-when" id="lastclip-when"></span>
+      </button>
+
+      <div class="quiet">
+        <a id="profhide" href="#">Hide for 1 hour</a>
+        <span aria-hidden="true">·</span>
+        <a id="relink" href="#">Unlink</a>
       </div>
     </div>
 
@@ -1367,6 +1400,59 @@
       };
 
       // ── Poll status ──
+      // The game's own logo in the status box (games/ ships inside the app).
+      const GAME_ICON = { league: ["lol.svg"], lol: ["lol.svg"], tft: ["lol.svg"], valorant: ["valorant.svg"], fortnite: ["fortnite.png", true], dota2: ["dota2.svg"], forza: ["forza.svg"], fh6: ["forza.svg"], steam: ["steam.svg", false, "linear-gradient(140deg,#2a475e,#1b2838)"], roblox: ["roblox.svg", false, "#2b2b2b"], splitcraft: ["splitcraft.png", true] };
+      const MEDIA_ICON = {
+        anime: ["#f472b6", '<rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/>'],
+        manga: ["#a78bfa", '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>'],
+        music: ["#34d399", '<circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/>'],
+      };
+      let shownIcon = null;
+      function gameIcon(game) {
+        if (game === shownIcon) return;
+        shownIcon = game;
+        const box = $("st-icon");
+        box.textContent = "";
+        box.className = "gicon";
+        box.style.background = "";
+        box.style.color = "";
+        const g = GAME_ICON[game];
+        const m = MEDIA_ICON[game];
+        if (g) {
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = "games/" + g[0];
+          if (g[1]) box.classList.add("fill");
+          if (g[2]) box.style.background = g[2];
+          box.append(img);
+        } else if (m) {
+          box.style.background = "color-mix(in srgb," + m[0] + " 16%, #fff)";
+          box.style.color = m[0];
+          box.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + m[1] + "</svg>";
+        } else {
+          box.classList.add("hide");
+        }
+      }
+      // The last clip under the button (looked at now and then, not every tick).
+      let clipPeek = 0;
+      async function mainClips(on) {
+        if (!on) { $("lastclip").classList.add("hide"); return; }
+        if (clipsOpen || Date.now() - clipPeek < 15000) return;
+        clipPeek = Date.now();
+        const r = await api("clips");
+        const c = (r.clips || [])[0];
+        $("lastclip").classList.toggle("hide", !c);
+        if (!c) return;
+        const img = $("lastclip-img");
+        const src = "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id);
+        if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
+        $("lastclip-title").textContent = c.title || "Clip";
+        const d = Date.now() - c.at;
+        $("lastclip-when").textContent = d < 36e5 ? Math.max(1, Math.round(d / 6e4)) + "m ago" : d < 864e5 ? Math.round(d / 36e5) + "h ago" : new Date(c.at).toLocaleDateString([], { month: "short", day: "numeric" });
+      }
+      $("lastclip").onclick = () => $("btn-clips").click();
+      $("plink").onclick = (e) => { e.preventDefault(); api("open-profile"); };
+
       function render(s) {
         if (s.version) $("ver").textContent = s.version;
         const wn = s.whatsNew || {};
@@ -1433,11 +1519,14 @@
           $("pfp-txt").textContent = initial;
         }
 
-        $("clips-row").classList.toggle("hide", !s.clips);
+        $("btn-clips").classList.toggle("hide", !s.clips);
         if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
+        mainClips(s.clips);
 
         running = s.running;
         $("btn-toggle").textContent = running ? "Stop" : "Start";
+        // Stopped: Start is the thing to press. Running: Stop stays quiet.
+        $("btn-toggle").classList.toggle("ghost", !!running);
         // Linux builds don't read League: drop the mention.
         if (s.league === false) {
           $("link-copy").textContent = "the games you play";
@@ -1449,9 +1538,11 @@
         ph.classList.toggle("on", !!st.profileHidden);
         ph.textContent = st.profileHidden
           ? "Off your profile until " + new Date(st.profileHiddenUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · show again"
-          : "Hide from my profile for 1 hour";
+          : "Hide for 1 hour";
         const dot = $("dot");
         dot.className = "dot" + (st.err ? " err" : st.inGame ? " on" : "");
+        gameIcon(running && !st.err && !st.hidden && (st.inGame || st.game === "league" || st.game === "tft") ? st.game : "");
+        $("status-box").classList.toggle("islive", !!(running && st.inGame && !st.hidden && !st.err));
         if (!running) {
           $("st-main").textContent = "Idle";
           $("st-sub").textContent = "press Start and load a game";

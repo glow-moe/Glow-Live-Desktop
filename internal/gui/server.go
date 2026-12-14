@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -487,6 +488,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/stop", s.hStop)
 	mux.HandleFunc("/api/avatar", s.hAvatar)
 	mux.HandleFunc("/api/open-settings", s.hOpenSettings)
+	mux.HandleFunc("/api/open-profile", s.hOpenProfile)
 	mux.HandleFunc("/api/minimize", s.hMinimize)
 	mux.HandleFunc("/api/window", s.hWindow)
 	mux.HandleFunc("/api/prefs", s.hPrefs)
@@ -523,6 +525,17 @@ func (s *Server) hOpenSettings(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	openURL(base + "/dashboard/live")
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// hOpenProfile opens the member's glow.moe page (the name on the main screen).
+func (s *Server) hOpenProfile(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	base, name := pair.BaseFrom(s.cfg.Endpoint), s.username
+	s.mu.Unlock()
+	if name != "" {
+		openURL(base + "/" + url.PathEscape(name))
+	}
+	writeJSON(w, map[string]any{"ok": name != ""})
 }
 
 // hLive serves the current masked League snapshot ({live,snapshot}) for a
