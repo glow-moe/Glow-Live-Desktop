@@ -60,3 +60,6 @@ func moveBottomRight(win unsafe.Pointer, w, h int) {
 
 // centerWindow: the Linux widget stays in its corner (only its size changes).
 func centerWindow(win unsafe.Pointer) {}
+
+// darkTitle: GTK draws its own title bar here.
+func darkTitle(win unsafe.Pointer, on bool) {}

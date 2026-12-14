@@ -74,8 +74,10 @@ type Config struct {
 	ClipsDir    string `json:"clipsDir,omitempty"`
 	// Auto-post: the best clean big plays go to glow.moe after the match,
 	// waiting there for Publish; ClipsAutoPerDay of them a day (3).
-	ClipsAutoPost   bool `json:"clipsAutoPost"`
-	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
+	ClipsAutoPost bool `json:"clipsAutoPost"`
+	// Theme is the window's look: "light", "dark", or "" to match Windows.
+	Theme           string `json:"theme,omitempty"`
+	ClipsAutoPerDay int    `json:"clipsAutoPerDay"`
 	// SeenGames is every Steam game this app has watched run, so the settings can
 	// list them for the per-game toggle. Purely local; never sent to glow.
 	SeenGames []SeenGame `json:"seenGames"`

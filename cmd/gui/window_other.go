@@ -8,5 +8,8 @@ import "unsafe"
 // would use its own window APIs). Linux and Windows have real implementations.
 func moveBottomRight(win unsafe.Pointer, w, h int) {}
 
+// darkTitle: no-op here.
+func darkTitle(win unsafe.Pointer, on bool) {}
+
 // centerWindow: no-op here too.
 func centerWindow(win unsafe.Pointer) {}

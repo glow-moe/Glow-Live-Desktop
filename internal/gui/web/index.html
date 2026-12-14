@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>glow L!VE</title>
+    <script>
+      // The theme before anything draws (the app's setting comes a moment later).
+      try {
+        const t = localStorage.getItem("theme") || "";
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch {}
+    </script>
     <style>
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
@@ -120,28 +127,81 @@
       .rec { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: #cbb6d6; }
       .rec.on { background: #f0457a; box-shadow: 0 0 0 4px rgba(240, 69, 122, 0.16); animation: pulse 1.4s infinite; }
       .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
-      .clip { display: flex; gap: 10px; align-items: center; margin-top: 9px; padding: 7px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; }
-      .clip img, .clip .noimg { width: 84px; height: 47px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; background: #2a1736; cursor: pointer; }
-      .clip .meta { flex: 1; min-width: 0; }
-      .clip .ttl { font-size: 12px; font-weight: 800; color: #2a1736; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .clip .when { font-size: 10.5px; color: #9a7fa8; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .clip .ops { margin-top: 4px; display: flex; gap: 10px; white-space: nowrap; }
-      .clip .ops a { font-size: 10.5px; font-weight: 800; color: #a24fc0; text-decoration: none; }
-      .clip .ops a.del { color: #c0607a; }
-      .clip .ops a.post { color: #d0347f; }
-      .clip .ops span.posting { font-size: 10.5px; font-weight: 800; color: #9a7fa8; }
-      .clip .posterr { font-size: 10.5px; color: #c0607a; margin-top: 3px; white-space: normal; }
-      .clip .pbar { height: 3px; margin-top: 5px; border-radius: 2px; background: #f3d9ef; overflow: hidden; }
-      .clip .pbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #a24fc0); }
-      .quota { margin-top: 4px; font-size: 11px; color: #9a7fa8; }
       .cmodal-bg { position: fixed; inset: 0; background: rgba(42, 23, 54, 0.32); z-index: 40; }
       .cmodal { position: fixed; inset: 10px; z-index: 41; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
-      .ctabs { display: flex; gap: 6px; margin: 4px 0 10px; }
-      .ctabs button { flex: 1; font: inherit; font-size: 11.5px; font-weight: 800; padding: 7px 0; border-radius: 999px; border: 1px solid #ecd2f5; background: #fff; color: #9a7fa8; cursor: pointer; }
-      .ctabs button.on { background: #fdf3fa; color: #a24fc0; border-color: #d9a8ec; }
-      .clip .tag { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; margin-left: 5px; vertical-align: 1px; }
-      .clip .tag.wait { background: #fff1d6; color: #9a6a00; }
-      .clip .tag.up { background: #e6f7ee; color: #1f8a55; }
+      /* Clips: a gallery; cards are a picture and a line, the player has the rest. */
+      .snav .cnt { float: right; font-size: 11px; color: #b89cc6; font-weight: 700; }
+      .cside { margin-top: 18px; padding: 12px; border-radius: 14px; background: #fdf3fa; border: 1px solid #f3d9ef; display: flex; flex-direction: column; gap: 6px; }
+      .crec { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #2a1736; }
+      .csub { font-size: 11.5px; color: #9a7fa8; line-height: 1.4; }
+      .cside .btn { margin-top: 4px; padding: 8px; font-size: 12px; }
+      .chead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+      .cempty { padding: 40px 20px; border: 1px dashed #ecd2f5; border-radius: 16px; text-align: center; font-size: 13px; color: #9a7fa8; }
+      .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+      .ccard { all: unset; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
+      .ccard .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #2a1736, #6b2f6b); box-shadow: 0 10px 24px -16px rgba(42, 23, 54, 0.6); }
+      .ccard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s; }
+      .ccard:hover .thumb img { transform: scale(1.04); }
+      .ccard .dur { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: rgba(14, 9, 22, 0.7); }
+      .ccard .badge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+      .ccard .badge.up { background: #e6f7ee; color: #1f8a55; }
+      .ccard .badge.wait { background: #fff1d6; color: #9a6a00; }
+      .ccard .playic { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; opacity: 0; background: rgba(14, 9, 22, 0.28); transition: opacity 0.15s; }
+      .ccard:hover .playic { opacity: 1; }
+      .ccard .tbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, 0.25); }
+      .ccard .tbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #a24fc0); }
+      .ccard .ct { margin-top: 6px; font-size: 13.5px; font-weight: 800; color: #2a1736; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ccard .cm { font-size: 12px; color: #9a7fa8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ccard .cm.err { color: #c0607a; white-space: normal; }
+      .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.9); display: flex; align-items: center; justify-content: center; padding: 24px; }
+      .pinner { position: relative; width: min(100%, 1000px); display: flex; flex-direction: column; gap: 14px; }
+      .pinner video { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); border-radius: 16px; background: #000; }
+      .pclose { position: absolute; top: -6px; right: 0; transform: translateY(-100%); font: inherit; font-size: 12px; font-weight: 800; border: 0; border-radius: 999px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+      .pinfo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+      .pinfo > div:first-child { flex: 1; min-width: 200px; }
+      .ptitle { color: #fff; font-weight: 800; font-size: 17px; }
+      .pline { color: #c9b6d8; font-size: 12.5px; margin-top: 2px; }
+      .pacts { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pbtn { font: inherit; font-size: 12.5px; font-weight: 800; padding: 9px 15px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: #f1e9fb; cursor: pointer; }
+      .pbtn.main { border: 0; background: linear-gradient(100deg, #ff66b3, #9b5cff); color: #fff; }
+      .pbtn.del { color: #ffadc2; }
+      .pbtn:disabled { opacity: 0.6; cursor: default; }
+      .pnote { color: #ffc4d4; font-size: 12.5px; }
+      @media (max-width: 699px) {
+        .snav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+        .snav button { font: inherit; font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px; border: 1px solid #ecd2f5; background: #fff; color: #9a7fa8; }
+        .snav button.on { background: #fdf3fa; color: #a24fc0; }
+        .cside { width: 100%; margin-top: 4px; }
+        .cgrid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      }
+      /* Dark theme (html.dark: the Theme setting, or Windows when it matches). */
+      html.dark { color-scheme: dark; }
+      html.dark body { color: #e6dcef; background: #120d18; }
+      html.dark .live, html.dark .ver, html.dark .btn.ghost, html.dark .iconbtn { color: #e0b3f5; background: #2a1d33; border-color: #3d2c48; }
+      html.dark .card { background: #1c1524; border-color: #30243b; box-shadow: none; }
+      html.dark .muted, html.dark .sub, html.dark .st-sub, html.dark .csub, html.dark .ccard .cm, html.dark .srow small, html.dark .ssec p, html.dark .foot { color: #a493b2; }
+      html.dark .pfp { box-shadow: 0 0 0 2px #1c1524; }
+      html.dark .status, html.dark .clipbar, html.dark .cside { background: #241b2d; border-color: #33273f; }
+      html.dark .update, html.dark .note, html.dark .acts2 a.on { background: #2d2214; border-color: #5a4220; color: #ffd9a3; }
+      html.dark .update a, html.dark .note a { color: #ffb25e; }
+      html.dark .acts2 a { background: #1c1524; border-color: #3a2c46; color: #e0b3f5; }
+      html.dark .acts2 a:hover { background: #2a1d33; border-color: #5a3f6b; }
+      html.dark .sechead, html.dark .ssec h2 { color: #c18fdc; }
+      html.dark .smodal .ssec h2, html.dark .srow b, html.dark .ccard .ct, html.dark .crec, html.dark .uname, html.dark .news h3, html.dark .code b { color: #f6eefb; }
+      html.dark .code, html.dark .checks div, html.dark .news ul { color: #cdbfd9; }
+      html.dark .grow .name { color: #e6dcef; }
+      html.dark .sw span { background: #3a2c46; }
+      html.dark .sw input:checked + span { background: linear-gradient(100deg, #ff66b3, #9b5cff); }
+      html.dark .srow, html.dark #s-games .grow { background: #1c1524; border-color: #30243b; }
+      html.dark .snav button { color: #a493b2; background: transparent; border-color: #3a2c46; }
+      html.dark .snav button.on { background: #2a1d33; color: #e0b3f5; }
+      html.dark .snav .cnt { color: #7d6b8a; }
+      html.dark .sel { color: #e6dcef; background: #241b2d; border-color: #3d2c48; }
+      html.dark .cempty { border-color: #3a2c46; color: #a493b2; }
+      html.dark .cmodal-bg { background: rgba(0, 0, 0, 0.5); }
+      html.dark .ccard .badge.up { background: #123a27; color: #7be3ab; }
+      html.dark .ccard .badge.wait { background: #3d2e0d; color: #ffd27a; }
+      html.dark .slink, html.dark .foot a { color: #d59cf0; }
       /* Settings in the big window: a side list, sections with switches. */
       .sgrid { display: block; }
       .snav { display: none; }
@@ -172,28 +232,9 @@
         .smodal #s-games .grow { margin-top: 0; padding: 11px 14px; }
         .smodal #s-games .grow .name { font-size: 13px; }
         .cmodal.smodal { overflow: hidden; }
-      }
-      /* Big: the window grew to the middle of the screen for Clips. */
-      .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
-      .player video { width: min(100%, 1040px); max-height: calc(100% - 60px); aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
-      .player .ttl { color: #fff; font-weight: 800; font-size: 15px; }
-      .player button { position: absolute; top: 14px; right: 14px; font: inherit; font-weight: 800; border: 0; border-radius: 999px; padding: 8px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
-      @media (min-width: 700px) {
         .cmodal { inset: 0; border-radius: 0; padding: 22px 30px 30px; box-shadow: none; }
         .cmodal .uname { font-size: 20px !important; }
-        .ctabs { max-width: 460px; }
-        .ctabs button { font-size: 13px; padding: 9px 0; }
-        #ctab-set { max-width: 620px; }
-        .cliplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 10px; }
-        .clip { flex-direction: column; align-items: stretch; margin-top: 0; padding: 9px; }
-        .clip img, .clip .noimg { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
-        .clip .ttl { font-size: 13.5px; }
-        .clip .when { font-size: 11.5px; }
-        .clip .ops a, .clip .ops span.posting { font-size: 12px; }
-        .clipbar { max-width: 620px; }
-        #clips-save { max-width: 620px; }
       }
-      .cliplist { margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -273,98 +314,65 @@
       </div>
     </div>
 
-    <!-- ── Clips: a window over the app with three tabs ── -->
+    <!-- ── Clips: a big window in the middle of the screen, like Settings ── -->
     <div class="cmodal-bg hide" id="clips-bg"></div>
-    <div class="card cmodal hide" id="panel-clips">
+    <div class="card cmodal smodal hide" id="panel-clips">
       <div class="row" style="margin-bottom:6px">
         <button class="iconbtn" id="clips-back" title="Close">←</button>
         <div class="uname" style="font-size:15px">Clips</div>
+        <a href="#" id="clips-folder" class="slink" style="margin:0 0 0 auto">Open folder ↗</a>
       </div>
-      <div class="ctabs">
-        <button data-ctab="pc" class="on">This PC</button>
-        <button data-ctab="glow">On glow</button>
-        <button data-ctab="set">Settings</button>
-      </div>
-
-      <div id="ctab-pc">
-        <div class="clipbar">
-          <span class="rec" id="clips-dot"></span>
-          <div style="flex:1; min-width:0">
-            <div class="st-main" id="clips-main">Off</div>
-            <div class="st-sub" id="clips-sub"></div>
+      <div class="sgrid">
+        <nav class="snav">
+          <button data-cnav="pc" class="on">On this PC <span class="cnt" id="cnt-pc"></span></button>
+          <button data-cnav="glow">On glow <span class="cnt" id="cnt-glow"></span></button>
+          <button data-cnav="set">Settings</button>
+          <div class="cside">
+            <div class="crec"><span class="rec" id="clips-dot"></span><b id="clips-main">Off</b></div>
+            <div class="csub" id="clips-sub"></div>
+            <button class="btn ghost hide" id="clips-save">Save the last seconds</button>
+            <div class="csub hide" id="clips-quota"></div>
           </div>
-        </div>
-        <button class="btn ghost hide" id="clips-save">Save the last seconds now</button>
-        <div class="sechead" style="display:flex; align-items:center">
-          <span>Your clips</span>
-          <a href="#" id="clips-folder" style="margin-left:auto; text-transform:none; letter-spacing:0; color:#a24fc0; text-decoration:none">Open folder ↗</a>
-        </div>
-        <div class="quota hide" id="clips-quota"></div>
-        <div class="cliplist" id="clips-list"></div>
-        <div class="muted hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
-      </div>
-
-      <div id="ctab-glow" class="hide">
-        <div class="quota" id="glow-quota">Loading…</div>
-        <a href="#" id="glow-plays" class="hide" style="display:inline-block; margin-top:6px; font-size:12px; font-weight:800; color:#a24fc0; text-decoration:none">Open my plays page ↗</a>
-        <div class="cliplist" id="glow-list"></div>
-        <div class="muted hide" id="glow-empty">Nothing on glow yet. Post a clip from This PC, or turn on auto-post in Settings.</div>
-      </div>
-
-      <div id="ctab-set" class="hide">
-        <label class="opt">
-          <input type="checkbox" id="clips-on" />
-          <span class="sub">Save clips of my big plays</span>
-        </label>
-        <div class="muted" style="margin-top:4px">
-          The app keeps the last seconds of your game and saves a clip when you get a big play:
-          a penta, an ace, a steal, a Victory Royale. Clips stay on this PC.
-        </div>
-        <div class="grow">
-          <div class="name">Before the play</div>
-          <select class="sel" id="clips-before">
-            <option value="10">10 seconds</option><option value="15">15 seconds</option>
-            <option value="20">20 seconds</option><option value="30">30 seconds</option>
-          </select>
-        </div>
-        <div class="grow">
-          <div class="name">After the play</div>
-          <select class="sel" id="clips-after">
-            <option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option>
-          </select>
-        </div>
-        <label class="opt">
-          <input type="checkbox" id="clips-audio" />
-          <span class="sub">Game sound (what you hear)</span>
-        </label>
-        <label class="opt">
-          <input type="checkbox" id="clips-hotkey" />
-          <span class="sub">Alt+F8 saves the last seconds, in any game</span>
-        </label>
-
-        <div class="sechead">Clips folder</div>
-        <div class="muted" id="clips-dir" style="word-break: break-all"></div>
-        <div style="display:flex; gap:14px; margin-top:6px">
-          <a href="#" id="clips-dir-change" style="font-size:12px; font-weight:800; color:#a24fc0; text-decoration:none">Change folder</a>
-          <a href="#" id="clips-dir-reset" class="hide" style="font-size:12px; font-weight:800; color:#9a7fa8; text-decoration:none">Use the default</a>
-        </div>
-        <div class="muted" style="margin-top:4px">New clips go here. The ones you have stay where they are.</div>
-
-        <div class="sechead">Auto-post</div>
-        <label class="opt">
-          <input type="checkbox" id="clips-auto" />
-          <span class="sub">Send my best plays to glow after the match</span>
-        </label>
-        <div class="muted" style="margin-top:4px">
-          Only you see them on glow until you press Publish. They go after 24 hours if you don't.
-          One of each kind a day (one ace, one penta), only clips where the game filled your screen
-          the whole time, and never your last 5 posts of the month.
-        </div>
-        <div class="grow">
-          <div class="name">A day, at most</div>
-          <select class="sel" id="clips-autoday">
-            <option value="1">1 clip</option><option value="2">2 clips</option><option value="3">3 clips</option><option value="5">5 clips</option>
-          </select>
+        </nav>
+        <div class="sbody">
+          <div id="ctab-pc">
+            <div class="cgrid" id="clips-list"></div>
+            <div class="cempty hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
+          </div>
+          <div id="ctab-glow" class="hide">
+            <div class="chead">
+              <span class="csub" id="glow-quota">Loading…</span>
+              <a href="#" id="glow-plays" class="slink hide" style="margin:0 0 0 auto">My plays page ↗</a>
+            </div>
+            <div class="cgrid" id="glow-list"></div>
+            <div class="cempty hide" id="glow-empty">Nothing on glow yet. Open a clip and post it, or turn on auto-post in Settings.</div>
+          </div>
+          <div id="ctab-set" class="hide">
+            <section class="ssec">
+              <h2>Recording</h2>
+              <p>The app keeps the last seconds of your game and saves a clip on a big play: a penta, an ace, a steal, a Victory Royale. Clips stay on this PC.</p>
+              <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>The buffer runs only while a game is open</small></span><span class="sw"><input type="checkbox" id="clips-on" /><span></span></span></label>
+              <label class="srow"><span class="st"><b>Game sound</b><small>What you hear, in the clip</small></span><span class="sw"><input type="checkbox" id="clips-audio" /><span></span></span></label>
+              <label class="srow"><span class="st"><b>Alt+F8</b><small>Saves the last seconds, in any game</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
+              <div class="srow"><span class="st"><b>Before the play</b><small>How much of the lead-up the clip keeps</small></span>
+                <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+              <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
+                <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
+            </section>
+            <section class="ssec">
+              <h2>Folder</h2>
+              <p>New clips go here. The ones you have stay where they are.</p>
+              <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
+                <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
+            </section>
+            <section class="ssec">
+              <h2>Auto-post</h2>
+              <p>Only you see them on glow until you press Publish, and they go after 24 hours if you don't. One of each kind a day (one ace, one penta), only clips where the game filled your screen the whole time, and never your last 5 posts of the month.</p>
+              <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Off until you turn it on</small></span><span class="sw"><input type="checkbox" id="clips-auto" /><span></span></span></label>
+              <div class="srow"><span class="st"><b>A day, at most</b><small>How many it may send</small></span>
+                <select class="sel" id="clips-autoday"><option value="1">1 clip</option><option value="2">2 clips</option><option value="3">3 clips</option><option value="5">5 clips</option></select></div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -415,7 +423,11 @@
 
           <section class="ssec" id="s-app">
             <h2>App</h2>
-            <p>How glow L!VE starts and keeps itself up to date.</p>
+            <p>How glow L!VE looks, starts and keeps itself up to date.</p>
+            <div class="srow">
+              <span class="st"><b>Theme</b><small>Light, dark, or the same as Windows</small></span>
+              <select class="sel" id="theme-sel"><option value="">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select>
+            </div>
             <label class="srow">
               <span class="st"><b>Start with the computer</b><small>It opens when you sign in to Windows</small></span>
               <span class="sw"><input type="checkbox" id="autostart-toggle" /><span></span></span>
@@ -572,7 +584,9 @@
         if (e.key === "Escape" && settingsOpen) closeSettings();
       });
 
-      // ── Clips: the buffer's state and the saved clips (all on this PC). ──
+      // ── Clips: a gallery of the saved clips and the ones on glow. Cards are
+      //    just the picture and a line; everything you can do with a clip is
+      //    in its player. ──
       $("btn-clips").onclick = (e) => {
         e.preventDefault();
         clipsOpen = true;
@@ -587,35 +601,41 @@
         applyView(true);
         bigWindow(false);
       };
-      // The player inside the window: a clip on this PC, or a published one on glow.
-      function closePlayer() {
-        const p = document.querySelector(".player");
-        if (p) p.remove();
-      }
-      function playIn(src, title) {
-        closePlayer();
-        const box = document.createElement("div");
-        box.className = "player";
-        const v = document.createElement("video");
-        v.src = src;
-        v.controls = true;
-        v.autoplay = true;
-        const t = document.createElement("div");
-        t.className = "ttl";
-        t.textContent = title || "Clip";
-        const x = document.createElement("button");
-        x.textContent = "Close";
-        x.onclick = closePlayer;
-        box.onclick = (e) => { if (e.target === box) closePlayer(); };
-        box.append(x, v, t);
-        document.body.append(box);
+      $("clips-back").onclick = closeClips;
+      $("clips-bg").onclick = closeClips;
+      let clipTab = "pc";
+      for (const b of document.querySelectorAll("[data-cnav]")) {
+        b.onclick = () => {
+          clipTab = b.dataset.cnav;
+          for (const x of document.querySelectorAll("[data-cnav]")) x.classList.toggle("on", x === b);
+          for (const t of ["pc", "glow", "set"]) $("ctab-" + t).classList.toggle("hide", t !== clipTab);
+          loadClips(true);
+        };
       }
       document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape" || !clipsOpen) return;
         if (document.querySelector(".player")) closePlayer();
         else closeClips();
       });
-      const big = () => window.innerWidth >= 700;
+
+      // Settings for clips (all on this PC).
+      api("config").then((c) => {
+        $("clips-on").checked = c.clipsOn === true;
+        $("clips-audio").checked = c.clipsAudio !== false;
+        $("clips-hotkey").checked = c.clipsHotkey !== false;
+        $("clips-before").value = String(c.clipsBefore || 20);
+        $("clips-after").value = String(c.clipsAfter || 8);
+        $("clips-auto").checked = c.clipsAutoPost === true;
+        $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
+        $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
+      });
+      $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());
+      $("clips-audio").onchange = () => api("config", { clipsAudio: $("clips-audio").checked });
+      $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
+      $("clips-before").onchange = () => api("config", { clipsBefore: Number($("clips-before").value) });
+      $("clips-after").onchange = () => api("config", { clipsAfter: Number($("clips-after").value) });
+      $("clips-auto").onchange = () => api("config", { clipsAutoPost: $("clips-auto").checked });
+      $("clips-autoday").onchange = () => api("config", { clipsAutoPerDay: Number($("clips-autoday").value) });
       $("clips-dir-change").onclick = async (e) => {
         e.preventDefault();
         const r = await api("clips", { action: "folder-pick" });
@@ -627,34 +647,40 @@
         $("clips-dir-reset").classList.add("hide");
         loadClips(true);
       };
-      $("clips-back").onclick = closeClips;
-      $("clips-bg").onclick = closeClips;
-      let clipTab = "pc";
-      for (const b of document.querySelectorAll("[data-ctab]")) {
-        b.onclick = () => {
-          clipTab = b.dataset.ctab;
-          for (const x of document.querySelectorAll("[data-ctab]")) x.classList.toggle("on", x === b);
-          for (const t of ["pc", "glow", "set"]) $("ctab-" + t).classList.toggle("hide", t !== clipTab);
-          loadClips(true);
-        };
-      }
-      api("config").then((c) => {
-        $("clips-on").checked = c.clipsOn === true;
-        $("clips-audio").checked = c.clipsAudio !== false;
-        $("clips-hotkey").checked = c.clipsHotkey !== false;
-        $("clips-before").value = String(c.clipsBefore || 20);
-        $("clips-after").value = String(c.clipsAfter || 8);
-        $("clips-auto").checked = c.clipsAutoPost === true;
-        $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
-        $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
-      });
-      $("clips-auto").onchange = () => api("config", { clipsAutoPost: $("clips-auto").checked });
-      $("clips-autoday").onchange = () => api("config", { clipsAutoPerDay: Number($("clips-autoday").value) });
+      $("clips-save").onclick = async () => {
+        $("clips-save").disabled = true;
+        await api("clips", { action: "save" });
+        setTimeout(() => { $("clips-save").disabled = false; loadClips(); }, 1500);
+      };
+      $("clips-folder").onclick = (e) => {
+        e.preventDefault();
+        api("clips", { action: "folder" });
+      };
       $("glow-plays").onclick = (e) => {
         e.preventDefault();
         api("clips", { action: "plays" });
       };
-      // Copy a link: the clipboard API, or the old way if the webview says no.
+
+      const gameNames = { league: "League", tft: "TFT", cs2: "CS2", valorant: "VALORANT", fortnite: "Fortnite", dota2: "Dota 2", forza: "Forza", roblox: "Roblox", steam: "Steam", pc: "PC", splitcraft: "SplitCraft" };
+      const mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB");
+      const clock = (sec) => Math.floor(sec / 60) + ":" + String(Math.round(sec % 60)).padStart(2, "0");
+      // "2h ago", "yesterday", "Dec 12".
+      function ago(ms) {
+        const d = Date.now() - ms;
+        if (d < 6e4) return "just now";
+        if (d < 36e5) return Math.round(d / 6e4) + "m ago";
+        if (d < 864e5) return Math.round(d / 36e5) + "h ago";
+        if (d < 1728e5) return "yesterday";
+        return new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
+      }
+      // "18 hours left", "27 days left".
+      function left(iso) {
+        const ms = (typeof iso === "number" ? iso : Date.parse(iso)) - Date.now();
+        if (!(ms > 0)) return "going now";
+        if (ms < 864e5) { const h = Math.max(1, Math.round(ms / 36e5)); return h + (h === 1 ? " hour left" : " hours left"); }
+        const d = Math.ceil(ms / 864e5);
+        return d + (d === 1 ? " day left" : " days left");
+      }
       async function copyText(t) {
         try {
           await navigator.clipboard.writeText(t);
@@ -669,43 +695,116 @@
           return ok;
         }
       }
-      // "18 hours left", "27 days left".
-      function left(iso) {
-        const ms = Date.parse(iso) - Date.now();
-        if (!(ms > 0)) return "going now";
-        if (ms < 864e5) { const h = Math.max(1, Math.round(ms / 36e5)); return h + (h === 1 ? " hour left" : " hours left"); }
-        const d = Math.ceil(ms / 864e5);
-        return d + (d === 1 ? " day left" : " days left");
+      const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      };
+      const PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+
+      // One card: the picture, its length, a small badge, the title and a line.
+      function card({ img, seconds, badge, title, line, bar, err, onOpen }) {
+        const c = el("button", "ccard");
+        const th = el("span", "thumb");
+        if (img) {
+          const i = el("img");
+          i.alt = "";
+          i.src = img;
+          i.onerror = () => i.remove();
+          th.append(i);
+        }
+        if (seconds) th.append(el("span", "dur", clock(seconds)));
+        if (badge) th.append(el("span", "badge " + badge[0], badge[1]));
+        const p = el("span", "playic");
+        p.innerHTML = PLAY;
+        th.append(p);
+        if (bar != null) {
+          const b = el("span", "tbar");
+          const f = el("i");
+          f.style.width = Math.max(2, Math.min(100, bar)) + "%";
+          b.append(f);
+          th.append(b);
+        }
+        c.append(th, el("span", "ct", title || "Clip"), el("span", err ? "cm err" : "cm", err || line));
+        c.onclick = onOpen;
+        return c;
       }
-      const clipNote = {}; // clip id → why the last action didn't work
-      $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());
-      $("clips-audio").onchange = () => api("config", { clipsAudio: $("clips-audio").checked });
-      $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
-      $("clips-before").onchange = () => api("config", { clipsBefore: Number($("clips-before").value) });
-      $("clips-after").onchange = () => api("config", { clipsAfter: Number($("clips-after").value) });
-      $("clips-save").onclick = async () => {
-        $("clips-save").disabled = true;
-        await api("clips", { action: "save" });
-        setTimeout(() => { $("clips-save").disabled = false; loadClips(); }, 1500);
+
+      // The player: the video, and under it what you can do with this clip.
+      function closePlayer() {
+        const p = document.querySelector(".player");
+        if (p) p.remove();
+      }
+      // acts: [label, fn, kind ("main" | "" | "del"), confirm text?]
+      function openPlayer({ src, title, line, acts }) {
+        closePlayer();
+        const box = el("div", "player");
+        const inner = el("div", "pinner");
+        const x = el("button", "pclose", "Close");
+        x.onclick = closePlayer;
+        const v = el("video");
+        if (src) {
+          v.src = src;
+          v.controls = true;
+          v.autoplay = true;
+        }
+        const info = el("div", "pinfo");
+        const txt = el("div");
+        txt.append(el("div", "ptitle", title || "Clip"), el("div", "pline", line || ""));
+        const row = el("div", "pacts");
+        for (const [label, fn, kind, sure] of acts) {
+          const b = el("button", "pbtn " + (kind || ""), label);
+          b.onclick = async () => {
+            if (sure && b.dataset.sure !== "1") {
+              b.dataset.sure = "1";
+              b.textContent = sure;
+              return;
+            }
+            b.disabled = true;
+            const keep = await fn(b);
+            if (!keep) closePlayer();
+            else b.disabled = false;
+            loadClips(true);
+          };
+          row.append(b);
+        }
+        const note = el("div", "pnote hide");
+        info.append(txt, row);
+        inner.append(x, v, info, note);
+        box.append(inner);
+        box.onclick = (e) => { if (e.target === box) closePlayer(); };
+        document.body.append(box);
+        return note;
+      }
+      // An action through the app; a "why not" from it shows under the player.
+      const act = (action, id, extra) => async () => {
+        const r = await api("clips", Object.assign({ action, id }, extra || {}));
+        if (r && r.err) {
+          const n = document.querySelector(".pnote");
+          if (n) { n.textContent = r.err; n.classList.remove("hide"); }
+          return true;
+        }
+        return action === "reveal" || action === "open-post";
       };
-      $("clips-folder").onclick = (e) => {
-        e.preventDefault();
-        api("clips", { action: "folder" });
+      const copyAct = (link) => async (b) => {
+        if (await copyText(link)) b.textContent = "Copied";
+        return true;
       };
-      const gameNames = { league: "League", tft: "TFT", cs2: "CS2", valorant: "VALORANT", fortnite: "Fortnite", dota2: "Dota 2", forza: "Forza", roblox: "Roblox", steam: "Steam", pc: "PC", splitcraft: "SplitCraft" };
-      function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB"; }
+
       let lastClips = "";
+      let lastQuota = null;
       async function loadClips(force) {
         const r = await api("clips");
         const st = r.state || {};
         $("clips-dot").className = "rec" + (st.recording ? " on" : "");
-        let main = "Off", sub = "Turn it on and your next game is kept.";
+        let main = "Off", sub = "Turn it on in Settings and your next game is kept.";
         if (st.on && !st.ffmpeg) {
           main = "Can't record yet";
           sub = "ffmpeg isn't on this PC.";
         } else if (st.on && st.recording) {
-          main = st.saving ? "Saving a clip…" : "Keeping your last seconds";
-          sub = [gameNames[st.game] || "", st.encoder, st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
+          main = st.saving ? "Saving a clip…" : "Recording";
+          sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
           if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · Alt+F8 is taken by another app";
         } else if (st.on && st.starting) {
           main = "Starting…";
@@ -715,129 +814,66 @@
           sub = "It starts with your next game.";
         }
         if (st.on && st.err) sub = st.err;
-        if (st.dir) $("clips-dir").textContent = st.dir;
         $("clips-main").textContent = main;
         $("clips-sub").textContent = sub;
         $("clips-save").classList.toggle("hide", !st.recording);
-        const clips = r.clips || [];
-        const q = r.quota;
+        if (st.dir) $("clips-dir").textContent = st.dir;
+        const q = (lastQuota = r.quota || null);
         $("clips-quota").classList.toggle("hide", !q);
-        if (q) {
-          $("clips-quota").textContent = q.paused
-            ? "Posting clips is paused for a bit. Your clips are still saved here."
-            : `${q.used} of ${q.limit} posts used this month · a posted clip stays up 30 days`;
-        }
-        const g = r.glow;
-        renderGlow(g, clips, force);
-        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err], clipNote[c.id]])]);
+        if (q) $("clips-quota").textContent = q.paused ? "Posting is paused for a bit." : `${q.used} of ${q.limit} posts this month`;
+        const clips = r.clips || [];
+        $("cnt-pc").textContent = clips.length || "";
+        renderGlow(r.glow, clips, force);
+        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
         $("clips-empty").classList.toggle("hide", clips.length > 0);
         const list = $("clips-list");
         list.textContent = "";
         for (const c of clips) {
-          const row = document.createElement("div");
-          row.className = "clip";
-          const img = document.createElement("img");
-          img.alt = "";
-          img.src = "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id);
-          img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
-          img.onclick = () => (big() ? playIn("/api/clip-file?ext=mp4&id=" + encodeURIComponent(c.id), c.title) : api("clips", { action: "play", id: c.id }));
-          const meta = document.createElement("div");
-          meta.className = "meta";
-          const ttl = document.createElement("div");
-          ttl.className = "ttl";
-          ttl.textContent = c.title;
-          const when = document.createElement("div");
-          when.className = "when";
-          const d = new Date(c.at);
-          when.textContent = [gameNames[c.game] || "", d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
-          const ops = document.createElement("div");
-          ops.className = "ops";
-          const op = (label, action, cls) => {
-            const a = document.createElement("a");
-            a.href = "#";
-            a.textContent = label;
-            if (cls) a.className = cls;
-            a.onclick = async (e) => {
-              e.preventDefault();
-              if (action === "copy") {
-                if (await copyText(c.posted.link)) a.textContent = "Copied";
-                return;
-              }
-              const sure = { delete: "Sure? Delete", post: "Post to Activity?", unpost: "Sure? Take down", publish: "Publish it?" }[action];
-              if (sure && a.dataset.sure !== "1") {
-                a.dataset.sure = "1";
-                a.textContent = sure;
-                return;
-              }
-              if (action === "play" && big()) {
-                playIn("/api/clip-file?ext=mp4&id=" + encodeURIComponent(c.id), c.title);
-                return;
-              }
-              const res = await api("clips", { action, id: c.id });
-              if (res && res.err) clipNote[c.id] = res.err;
-              else delete clipNote[c.id];
-              if (action !== "play" && action !== "reveal" && action !== "open-post") loadClips(true);
-            };
-            return a;
-          };
-          // Posting to Activity: only on the member's Post (asked twice), and
-          // only where glow.moe offers it (the quota comes back).
           const p = c.post;
-          let extra = null;
+          let badge = null, bar = null, err = null;
+          let line = [gameNames[c.game] || "", ago(c.at)].filter(Boolean).join(" · ");
           if (p && p.stage !== "error") {
-            const s = document.createElement("span");
-            s.className = "posting";
-            s.textContent = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
-            ops.append(s);
-            if (p.stage === "uploading") {
-              extra = document.createElement("div");
-              extra.className = "pbar";
-              const bar = document.createElement("i");
-              bar.style.width = Math.max(2, Math.min(100, p.pct)) + "%";
-              extra.append(bar);
-            }
-          } else if (c.posted && c.posted.private) {
-            // Auto-post sent it: only the member sees it on glow until Publish.
-            const tag = document.createElement("span");
-            tag.className = "tag wait";
-            tag.textContent = "Waiting on glow";
-            ttl.append(tag);
-            ops.append(op("Publish", "publish", "post"), op("Play", "play"), op("Delete from glow", "unpost", "del"));
-          } else if (c.posted) {
-            const tag = document.createElement("span");
-            tag.className = "tag up";
-            tag.textContent = "On glow";
-            ttl.append(tag);
-            ops.append(op("Copy link", "copy", "post"), op("Open ↗", "open-post"), op("Take down", "unpost", "del"));
-          } else {
-            if (q && !q.paused) ops.append(op(p ? "Try again" : "Post", "post", "post"));
-            ops.append(op("Play", "play"), op("Folder", "reveal"), op("Delete", "delete", "del"));
+            line = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
+            bar = p.stage === "uploading" ? p.pct : null;
+          } else if (p && p.stage === "error") {
+            err = p.err || "Posting didn't work.";
           }
-          if ((p && p.stage === "error") || clipNote[c.id]) {
-            extra = document.createElement("div");
-            extra.className = "posterr";
-            extra.textContent = clipNote[c.id] || p.err || "That didn't work.";
-          }
-          meta.append(ttl, when, ops);
-          if (extra) meta.append(extra);
-          row.append(img, meta);
-          list.append(row);
+          if (c.posted) badge = c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
+          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c) }));
         }
+      }
+
+      // A clip on this PC, open: what it can do depends on where it is.
+      function openLocal(c) {
+        const id = c.id;
+        const src = "/api/clip-file?ext=mp4&id=" + encodeURIComponent(id);
+        const line = [gameNames[c.game] || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
+        const busy = c.post && c.post.stage !== "error";
+        let acts;
+        if (busy) acts = [["Show in folder", act("reveal", id)]];
+        else if (c.posted && c.posted.private)
+          acts = [["Publish", act("publish", id), "main", "Publish it?"], ["Delete from glow", act("unpost", id), "del", "Sure? Delete from glow"], ["Show in folder", act("reveal", id)]];
+        else if (c.posted)
+          acts = [["Copy link", copyAct(c.posted.link), "main"], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
+        else {
+          acts = [];
+          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", act("post", id), "main", "Post to Activity?"]);
+          acts.push(["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
+        }
+        const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";
+        openPlayer({ src, title: c.title, line: [line, status].filter(Boolean).join("  ·  "), acts });
       }
 
       // The "On glow" tab: what glow.moe has (it may be gone from this PC).
       let lastGlow = "";
       function renderGlow(g, local, force) {
         const qd = g && g.quota;
-        $("glow-quota").textContent = !g
-          ? "Loading…"
-          : qd.paused
-            ? "Posting clips is paused for a bit."
-            : `${qd.used} of ${qd.limit} posts used this month · each one stays up 30 days`;
+        $("glow-quota").textContent = !g ? "Loading…" : qd.paused ? "Posting clips is paused for a bit." : `${qd.used} of ${qd.limit} posts this month · each one stays up 30 days`;
         $("glow-plays").classList.toggle("hide", !(g && g.plays));
         const list = (g && g.clips) || [];
+        $("cnt-glow").textContent = list.length || "";
         const key = JSON.stringify(list.map((c) => [c.id, c.published, c.expires]));
         if (!force && key === lastGlow) return;
         lastGlow = key;
@@ -848,64 +884,18 @@
         for (const c of local) if (c.posted) here[c.posted.id] = c.id;
         const origin = g && g.plays ? new URL(g.plays).origin : "";
         for (const c of list) {
-          const row = document.createElement("div");
-          row.className = "clip";
-          const img = document.createElement("img");
-          img.alt = "";
-          // The picture on this PC when the clip is still here; glow's for a published one.
-          img.src = here[c.id] ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=jpg" : "";
-          img.onerror = () => { img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg" })); };
+          const img = here[c.id] ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=jpg" : "";
           const src = here[c.id] ? "/api/clip-file?ext=mp4&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=mp4" : "";
-          if (src) img.onclick = () => playIn(src, c.title);
-          const meta = document.createElement("div");
-          meta.className = "meta";
-          const ttl = document.createElement("div");
-          ttl.className = "ttl";
-          ttl.textContent = c.title || "Clip";
-          const tag = document.createElement("span");
-          tag.className = "tag " + (c.published ? "up" : "wait");
-          tag.textContent = c.published ? "Up" : "Waiting for you";
-          ttl.append(tag);
-          const when = document.createElement("div");
-          when.className = "when";
-          when.textContent = [c.game, c.seconds + "s", left(c.expires)].join(" · ");
-          const ops = document.createElement("div");
-          ops.className = "ops";
-          const op = (label, fn, cls, sure) => {
-            const a = document.createElement("a");
-            a.href = "#";
-            a.textContent = label;
-            if (cls) a.className = cls;
-            a.onclick = async (e) => {
-              e.preventDefault();
-              if (sure && a.dataset.sure !== "1") {
-                a.dataset.sure = "1";
-                a.textContent = sure;
-                return;
-              }
-              await fn(a);
-            };
-            return a;
-          };
-          const glowAct = async (action) => {
+          const glowAct = (action) => async () => {
             await api("clips", { action, glowId: c.id });
             lastGlow = "";
-            setTimeout(() => loadClips(true), 600);
+            return false;
           };
-          if (c.published) {
-            ops.append(
-              op("Copy link", async (a) => { if (await copyText(c.link)) a.textContent = "Copied"; }, "post"),
-              op("Take down", () => glowAct("glow-remove"), "del", "Sure? Take down"),
-            );
-          } else {
-            ops.append(
-              op("Publish", () => glowAct("glow-publish"), "post", "Publish it?"),
-              op("Delete", () => glowAct("glow-remove"), "del", "Sure? Delete"),
-            );
-          }
-          meta.append(ttl, when, ops);
-          row.append(img, meta);
-          box.append(row);
+          const acts = c.published
+            ? [["Copy link", copyAct(c.link), "main"], ["Take down", glowAct("glow-remove"), "del", "Sure? Take down"]]
+            : [["Publish", glowAct("glow-publish"), "main", "Publish it?"], ["Delete", glowAct("glow-remove"), "del", "Sure? Delete"]];
+          const line = [c.game, left(c.expires)].join(" · ");
+          box.append(card({ img, seconds: c.seconds, badge: c.published ? ["up", "Up"] : ["wait", "Waiting"], title: c.title, line, onOpen: () => openPlayer({ src, title: c.title, line: (c.published ? "On glow · " : "Waiting for you · only you see it · ") + line, acts }) }));
         }
       }
 
@@ -947,6 +937,28 @@
         if (cfg) draw(cfg);
         else api("config").then(draw);
       }
+
+      // ── Theme: light, dark, or Windows' own; the title bar follows. ──
+      const darkMq = matchMedia("(prefers-color-scheme: dark)");
+      let theme = localStorage.getItem("theme") || "";
+      function applyTheme() {
+        const dark = theme === "dark" || (theme !== "light" && darkMq.matches);
+        document.documentElement.classList.toggle("dark", dark);
+        api("window", { dark });
+      }
+      darkMq.addEventListener("change", applyTheme);
+      api("config").then((c) => {
+        theme = c.theme || "";
+        localStorage.setItem("theme", theme);
+        $("theme-sel").value = theme;
+        applyTheme();
+      });
+      $("theme-sel").onchange = () => {
+        theme = $("theme-sel").value;
+        localStorage.setItem("theme", theme);
+        applyTheme();
+        api("config", { theme });
+      };
 
       // ── Settings values (all local; never sent to glow) ──
       api("config").then((c) => {

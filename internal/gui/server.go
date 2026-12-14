@@ -45,9 +45,11 @@ type Server struct {
 	// clipsWindow (set by main): the window big in the middle of the screen
 	// (Settings, the Clips gallery), or back to the corner widget.
 	clipsWindow func(big bool)
-	updateVer   string    // latest release when this build is behind it, else ""
-	updateAt    time.Time // when updateVer was published
-	autoFailed  string    // a release the automatic update couldn't install this session
+	// darkTitle (set by main): the title bar dark or light, with the page.
+	darkTitle  func(on bool)
+	updateVer  string    // latest release when this build is behind it, else ""
+	updateAt   time.Time // when updateVer was published
+	autoFailed string    // a release the automatic update couldn't install this session
 	// peekWindow shows the hidden window without taking focus (main wires it;
 	// false when the user is busy: full screen, presenting, quiet hours).
 	peekWindow  func() bool
@@ -78,6 +80,13 @@ func (s *Server) SetPeekWindow(fn func() bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.peekWindow = fn
+}
+
+// SetDarkTitle registers how the title bar follows the dark theme.
+func (s *Server) SetDarkTitle(fn func(on bool)) {
+	s.mu.Lock()
+	s.darkTitle = fn
+	s.mu.Unlock()
 }
 
 // SetClipsWindow registers how the window grows for Clips and shrinks back.
@@ -647,18 +656,19 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			RobloxPresence  *bool   `json:"robloxPresence"`
 			SteamPresence   *bool   `json:"steamPresence"`
 			// SplitcraftPresence: the SplitCraft session on Discord.
-			SplitcraftPresence *bool `json:"splitcraftPresence"`
-			AutoStart          *bool `json:"autoStart"`
-			StartHidden        *bool `json:"startHidden"`
-			HideOnGame         *bool `json:"hideOnGame"`
-			AutoUpdate         *bool `json:"autoUpdate"`
-			ClipsOn            *bool `json:"clipsOn"`
-			ClipsBefore        *int  `json:"clipsBefore"`
-			ClipsAfter         *int  `json:"clipsAfter"`
-			ClipsAudio         *bool `json:"clipsAudio"`
-			ClipsHotkey        *bool `json:"clipsHotkey"`
-			ClipsAutoPost      *bool `json:"clipsAutoPost"`
-			ClipsAutoPerDay    *int  `json:"clipsAutoPerDay"`
+			SplitcraftPresence *bool   `json:"splitcraftPresence"`
+			AutoStart          *bool   `json:"autoStart"`
+			StartHidden        *bool   `json:"startHidden"`
+			HideOnGame         *bool   `json:"hideOnGame"`
+			AutoUpdate         *bool   `json:"autoUpdate"`
+			ClipsOn            *bool   `json:"clipsOn"`
+			ClipsBefore        *int    `json:"clipsBefore"`
+			ClipsAfter         *int    `json:"clipsAfter"`
+			ClipsAudio         *bool   `json:"clipsAudio"`
+			ClipsHotkey        *bool   `json:"clipsHotkey"`
+			ClipsAutoPost      *bool   `json:"clipsAutoPost"`
+			ClipsAutoPerDay    *int    `json:"clipsAutoPerDay"`
+			Theme              *string `json:"theme"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -727,6 +737,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsAutoPost != nil {
 			s.cfg.ClipsAutoPost = *body.ClipsAutoPost
 		}
+		if body.Theme != nil && (*body.Theme == "" || *body.Theme == "light" || *body.Theme == "dark") {
+			s.cfg.Theme = *body.Theme
+		}
 		if body.ClipsAutoPerDay != nil && *body.ClipsAutoPerDay >= 1 && *body.ClipsAutoPerDay <= 5 {
 			s.cfg.ClipsAutoPerDay = *body.ClipsAutoPerDay
 		}
@@ -764,6 +777,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsAutoPost":      s.cfg.ClipsAutoPost,
 		"clipsAutoPerDay":    s.cfg.ClipsAutoPerDay,
 		"clipsDir":           s.cfg.ClipsDir,
+		"theme":              s.cfg.Theme,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}
@@ -914,16 +928,20 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 // or puts it back in its corner.
 func (s *Server) hWindow(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Big bool `json:"big"`
+		Big  *bool `json:"big"`
+		Dark *bool `json:"dark"` // the page went dark or light: the title bar follows
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	s.mu.Lock()
-	fn := s.clipsWindow
+	size, title := s.clipsWindow, s.darkTitle
 	s.mu.Unlock()
-	if fn != nil {
-		fn(body.Big)
+	if body.Big != nil && size != nil {
+		size(*body.Big)
 	}
-	writeJSON(w, map[string]any{"ok": fn != nil})
+	if body.Dark != nil && title != nil {
+		title(*body.Dark)
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }
 
 func (s *Server) hMinimize(w http.ResponseWriter, _ *http.Request) {
