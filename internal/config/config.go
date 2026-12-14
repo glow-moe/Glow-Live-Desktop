@@ -86,6 +86,9 @@ type Config struct {
 	// Theme is the window's look: "" (light, the default), "dark", or
 	// "system" to match Windows.
 	Theme string `json:"theme,omitempty"`
+	// CloudAt is when the app settings here were last the account's copy on
+	// glow.moe (cloud save, unix ms): the newer side wins.
+	CloudAt int64 `json:"cloudAt,omitempty"`
 	// SeenGames is every Steam game this app has watched run, so the settings can
 	// list them for the per-game toggle. Purely local; never sent to glow.
 	SeenGames []SeenGame `json:"seenGames"`

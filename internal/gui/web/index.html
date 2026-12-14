@@ -215,6 +215,27 @@
       html.dark .ccard .badge.up { background: #123a27; color: #7be3ab; }
       html.dark .ccard .badge.wait { background: #3d2e0d; color: #ffd27a; }
       html.dark .slink, html.dark .foot a { color: #d59cf0; }
+      .wgroup { margin-bottom: 10px; }
+      .wrow { margin-top: 8px; border-radius: 14px; border: 1px solid #f3d9ef; background: #fff; overflow: hidden; }
+      .whead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; }
+      .whead .st { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .whead b { font-size: 13.5px; color: #2a1736; }
+      .whead small { font-size: 11.5px; color: #9a7fa8; }
+      .wchip { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 15px; }
+      .wchev { color: #b89cc6; transition: transform 0.15s; }
+      .wrow.open .wchev { transform: rotate(180deg); }
+      .wbody { display: none; padding: 0 12px 12px; }
+      .wrow.open .wbody { display: block; }
+      .wbody .srow { margin-top: 6px; background: #fdf8fc; }
+      .wtext { font-size: 12.5px; color: #6b5478; padding: 6px 4px; line-height: 1.5; }
+      .wtext code { font-family: ui-monospace, Consolas, monospace; background: #f6e4f7; padding: 1px 5px; border-radius: 5px; }
+      .wnote { padding: 10px 12px; border-radius: 12px; background: #fff4e5; color: #8a5a12; font-size: 12.5px; margin-bottom: 8px; }
+      html.dark .wrow { background: #1c1524; border-color: #30243b; }
+      html.dark .whead b { color: #f6eefb; }
+      html.dark .whead small, html.dark .wtext { color: #a493b2; }
+      html.dark .wbody .srow { background: #211a2a; }
+      html.dark .wtext code { background: #2a1d33; color: #e0b3f5; }
+      html.dark .wnote { background: #2d2214; color: #ffd9a3; }
       /* Settings in the big window: a side list, sections with switches. */
       .sgrid { display: block; }
       .snav { display: none; }
@@ -415,39 +436,112 @@
       </div>
       <div class="sgrid">
         <nav class="snav">
-          <button data-snav="s-discord" class="on">Discord</button>
+          <button data-snav="s-shows" class="on">What shows up</button>
           <button data-snav="s-app">App</button>
           <button data-snav="s-games">Games</button>
           <button data-snav="s-help">Help</button>
         </nav>
         <div class="sbody" id="sbody">
-          <section class="ssec" id="s-discord">
-            <h2>Discord</h2>
-            <p>What your Discord status shows while the app runs.</p>
-            <label class="srow">
-              <span class="st"><b>Steam games</b><small>The Steam game you're playing</small></span>
-              <span class="sw"><input type="checkbox" id="steam-toggle" /><span></span></span>
-            </label>
-            <label class="srow">
-              <span class="st"><b>SplitCraft</b><small>Link your SplitCraft account on glow.moe first</small></span>
-              <span class="sw"><input type="checkbox" id="splitcraft-toggle" /><span></span></span>
-            </label>
-            <label class="srow">
-              <span class="st"><b>Anime</b><small>The episode you're watching (needs the browser extension)</small></span>
-              <span class="sw"><input type="checkbox" id="anime-toggle" /><span></span></span>
-            </label>
-            <label class="srow">
-              <span class="st"><b>Manga and webtoons</b><small>The chapter you're reading</small></span>
-              <span class="sw"><input type="checkbox" id="reading-toggle" /><span></span></span>
-            </label>
-            <label class="srow">
-              <span class="st"><b>Music</b><small>The song you're listening to</small></span>
-              <span class="sw"><input type="checkbox" id="music-toggle" /><span></span></span>
-            </label>
-            <label class="srow">
-              <span class="st"><b>Roblox</b><small>The Roblox game you're in, on your profile and Discord</small></span>
-              <span class="sw"><input type="checkbox" id="roblox-toggle" /><span></span></span>
-            </label>
+          <section class="ssec" id="s-shows">
+            <h2>What shows up</h2>
+            <p>Everything L!VE can show on your profile and Discord. Tap one to tweak it. These are kept on glow.moe, so they're the same on the site and every PC.</p>
+            <div class="wnote hide" id="shows-note">Link this PC to glow.moe to change what shows up.</div>
+            <div class="wgroup">
+                <label class="srow"><span class="st"><b>Show the game I'm in on my profile</b><small>Off: your live page and the overlay keep working, your profile just doesn't show it</small></span><span class="sw"><input type="checkbox" data-site="gamesOnProfile" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show me on the homepage L!VE tab</b><small>In the public “who's live” grid while you play</small></span><span class="sw"><input type="checkbox" data-site="showOnLiveTab" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show me on Activity</b><small>Your big plays, wins, trophies and badges on the Activity page</small></span><span class="sw"><input type="checkbox" data-site="activityFeed" /><span></span></span></label>
+                <label class="srow" data-needs="discord"><span class="st"><b>Show what I'm doing on Discord</b><small>Discord's own game and song for you, on your L!VE page and profile</small></span><span class="sw"><input type="checkbox" data-site="discordPresence" /><span></span></span></label>
+            </div>
+            <div class="wrow" data-wrow="lol">
+              <button class="whead" type="button"><span class="wchip" style="background:#c89b3c">L</span><span class="st"><b>League of Legends</b><small>Rank, live match and Discord status</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Hide other players' names</b><small>Nobody can look up who you're playing with or against</small></span><span class="sw"><input type="checkbox" data-site="hideEnemyNames" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Hide my name</b><small>Your name stays off the live match and its page</small></span><span class="sw"><input type="checkbox" data-site="hideMyName" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Hide my gold and stats</b><small>Nobody can read your next item from them</small></span><span class="sw"><input type="checkbox" data-site="hideMyStats" /><span></span></span></label>
+                <div class="srow"><span class="st"><b>Stream-snipe delay</b><small>Your live game shows this many seconds behind, so snipers can't keep up</small></span>
+                  <select class="sel" data-site="delaySec"><option value="0">Off</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="90">90 seconds</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></div>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="val">
+              <button class="whead" type="button"><span class="wchip" style="background:#ff4655">V</span><span class="st"><b>VALORANT</b><small>Your agent, map and rank while you play</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <div class="wtext">Nothing to set: it shows while the app runs.</div>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="fn">
+              <button class="whead" type="button"><span class="wchip" style="background:#2f9bff">F</span><span class="st"><b>Fortnite</b><small>Your outfit, mode and squad while you play</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <div class="wtext">Nothing to set: it shows while the app runs.</div>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="dota" data-needs="dota">
+              <button class="whead" type="button"><span class="wchip" style="background:#c23c2a">D</span><span class="st"><b>Dota 2</b><small>Your hero, KDA and match while you play</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <div class="wtext">In Steam, open Dota 2's Properties and add <code>-gamestateintegration</code> to its launch options.</div>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="forza">
+              <button class="whead" type="button"><span class="wchip" style="background:#7cbb3a">F</span><span class="st"><b>Forza</b><small>A live HUD with speed, gear and RPM</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <div class="wtext">In Forza: Settings, HUD and Gameplay, Data Out. Turn it on, IP <code>127.0.0.1</code>, port <code>5300</code>.</div>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="steam">
+              <button class="whead" type="button"><span class="wchip" style="background:#1b2838">S</span><span class="st"><b>Steam</b><small>Whatever you're playing on Steam</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on Discord</b><small>The Steam game you're playing, as your Discord status</small></span><span class="sw"><input type="checkbox" id="steam-toggle" /><span></span></span></label>
+                <label class="srow" data-needs="steam"><span class="st"><b>Show it without the app too</b><small>From your public Steam profile, while this app isn't running</small></span><span class="sw"><input type="checkbox" data-site="steamPresence" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="roblox">
+              <button class="whead" type="button"><span class="wchip" style="background:#3a3a3a">R</span><span class="st"><b>Roblox</b><small>The Roblox game you're in</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on my profile and Discord</b><small>While this app runs</small></span><span class="sw"><input type="checkbox" id="roblox-toggle" /><span></span></span></label>
+                <label class="srow" data-needs="roblox"><span class="st"><b>Show it from my Roblox account</b><small>No app needed, from your linked Roblox account</small></span><span class="sw"><input type="checkbox" data-site="robloxPresence" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="sc" data-needs="splitcraft">
+              <button class="whead" type="button"><span class="wchip" style="background:#5aa9e6">S</span><span class="st"><b>SplitCraft</b><small>Your server, world and rank while you play</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on Discord</b><small>Link your SplitCraft account on glow.moe first</small></span><span class="sw"><input type="checkbox" id="splitcraft-toggle" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="psn" data-needs="psn">
+              <button class="whead" type="button"><span class="wchip" style="background:#0070d1">P</span><span class="st"><b>PlayStation</b><small>Your PS5 and PS4 games</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show my PlayStation game</b><small>From your linked PSN account, no app needed</small></span><span class="sw"><input type="checkbox" data-site="psnPresence" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>My PlayStation page</b><small>Your page at /psn with games, hours and trophies</small></span><span class="sw"><input type="checkbox" data-site="psnPage" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="xbox" data-needs="xbox">
+              <button class="whead" type="button"><span class="wchip" style="background:#107c10">X</span><span class="st"><b>Xbox</b><small>Your Xbox games</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show my Xbox game</b><small>From your linked Xbox account, no app needed</small></span><span class="sw"><input type="checkbox" data-site="xboxPresence" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>My Xbox page</b><small>Your page at /xbox with games, Gamerscore and achievements</small></span><span class="sw"><input type="checkbox" data-site="xboxPage" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="anime">
+              <button class="whead" type="button"><span class="wchip" style="background:#f472b6">A</span><span class="st"><b>Anime</b><small>What you're watching, episode by episode</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on my profile</b><small>Off keeps it private</small></span><span class="sw"><input type="checkbox" data-site="animeOnProfile" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show the on-page widget</b><small>The little card on the site while you watch</small></span><span class="sw"><input type="checkbox" data-site="animeWidget" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show it on Discord</b><small>Needs the browser extension</small></span><span class="sw"><input type="checkbox" id="anime-toggle" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="manga">
+              <button class="whead" type="button"><span class="wchip" style="background:#a78bfa">R</span><span class="st"><b>Reading</b><small>Manga and webtoons, chapter by chapter</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on my profile</b><small>What you're reading</small></span><span class="sw"><input type="checkbox" data-site="mangaOnProfile" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show it on Discord</b><small>The chapter you're reading</small></span><span class="sw"><input type="checkbox" id="reading-toggle" /><span></span></span></label>
+              </div>
+            </div>
+            <div class="wrow" data-wrow="music">
+              <button class="whead" type="button"><span class="wchip" style="background:#34d399">M</span><span class="st"><b>Music</b><small>What's playing in your browser's music player</small></span><span class="wchev">▾</span></button>
+              <div class="wbody">
+                <label class="srow"><span class="st"><b>Show it on my profile</b><small>What you're listening to</small></span><span class="sw"><input type="checkbox" data-site="musicOnProfile" /><span></span></span></label>
+                <label class="srow"><span class="st"><b>Show it on Discord</b><small>The song you're listening to</small></span><span class="sw"><input type="checkbox" id="music-toggle" /><span></span></span></label>
+              </div>
+            </div>
           </section>
 
           <section class="ssec" id="s-app">
@@ -495,7 +589,9 @@
             </div>
             <div class="checks" id="checks"></div>
             <div class="muted" id="export-msg" style="margin-top:6px"></div>
-            <a href="#" id="settings-link" class="slink">Stream delay and name masking are on glow.moe → L!VE ↗</a>
+            <div class="srow" style="margin-top:14px"><span class="st"><b>Reset to defaults</b><small id="reset-note">Every setting back to how it started: here, on glow.moe, and in the app on your other PCs</small></span>
+              <button class="btn ghost" id="btn-reset" style="margin-top:0; width:auto; flex:0 0 auto; padding:8px 14px">Reset to defaults</button></div>
+            <a href="#" id="settings-link" class="slink">More on glow.moe → L!VE ↗</a>
           </section>
         </div>
       </div>
@@ -581,6 +677,64 @@
         applyView(true);
         bigWindow(true);
         renderGames();
+        loadShows();
+      };
+      // "What shows up": rows fold open; the switches marked data-site are
+      // L!VE settings kept on glow.moe (read and saved through /api/prefs).
+      for (const r of document.querySelectorAll(".wrow")) {
+        r.querySelector(".whead").onclick = () => r.classList.toggle("open");
+      }
+      async function loadShows() {
+        const r = await api("prefs");
+        const ok = r && r.ok;
+        $("shows-note").classList.toggle("hide", !!ok);
+        for (const el of document.querySelectorAll("[data-site]")) el.disabled = !ok;
+        if (!ok) return;
+        const rows = r.rows || {};
+        for (const el of document.querySelectorAll("[data-needs]")) el.classList.toggle("hide", !rows[el.dataset.needs]);
+        for (const el of document.querySelectorAll("[data-site]")) {
+          const v = (r.settings || {})[el.dataset.site];
+          if (el.type === "checkbox") el.checked = v === true;
+          else if (v != null) {
+            el.value = String(v);
+            // A delay set on the site that isn't one of the steps: offer it as is.
+            if (el.value !== String(v)) {
+              el.append(Object.assign(document.createElement("option"), { value: String(v), textContent: v + " seconds" }));
+              el.value = String(v);
+            }
+          }
+        }
+      }
+      for (const el of document.querySelectorAll("[data-site]")) {
+        el.onchange = async () => {
+          const v = el.type === "checkbox" ? el.checked : Number(el.value);
+          const r = await api("prefs", { settings: { [el.dataset.site]: v } });
+          if (!r || !r.ok) {
+            if (el.type === "checkbox") el.checked = !v;
+            $("shows-note").textContent = (r && r.err) || "glow.moe can't be reached right now.";
+            $("shows-note").classList.remove("hide");
+          }
+        };
+      }
+      $("btn-reset").onclick = async () => {
+        const b = $("btn-reset");
+        if (b.dataset.sure !== "1") {
+          b.dataset.sure = "1";
+          b.textContent = "Sure? Reset everything";
+          return;
+        }
+        b.disabled = true;
+        const r = await api("prefs", { reset: true });
+        if (r && r.ok) {
+          localStorage.removeItem("theme");
+          $("reset-note").textContent = "Done. Everything's back to the defaults.";
+          setTimeout(() => { bigWindow(false); location.reload(); }, 900);
+        } else {
+          b.disabled = false;
+          b.dataset.sure = "";
+          b.textContent = "Reset to defaults";
+          $("reset-note").textContent = (r && r.err) || "glow.moe can't be reached right now.";
+        }
       };
       const closeSettings = () => {
         settingsOpen = false;
@@ -604,7 +758,7 @@
       $("sbody").addEventListener("scroll", () => {
         if (Date.now() - navPick < 1000) return;
         const body = $("sbody");
-        let cur = "s-discord";
+        let cur = "s-shows";
         for (const sec of body.querySelectorAll(".ssec")) if (sec.offsetTop - body.offsetTop <= body.scrollTop + 40) cur = sec.id;
         if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) cur = "s-help";
         lightNav(cur);

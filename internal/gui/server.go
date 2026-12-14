@@ -71,6 +71,7 @@ type Server struct {
 	// remote is glow.moe's side of this account's clips, read when the
 	// Clips panel is open (clips.go).
 	remote    *clipRemote
+	pushTimer *time.Timer // the cloud save of the settings, just after a change (prefs.go)
 	quotaAt   time.Time
 	quotaBusy bool
 }
@@ -264,6 +265,11 @@ func NewServer(cfg config.Config, version string) *Server {
 	s.orch.OnSeenGame(s.recordSeenGame)
 	s.orch.OnUnlinked(s.dropLink)
 	go s.watchUpdates()
+	// Cloud save: the account's settings in, if another PC changed them.
+	go func() {
+		time.Sleep(3 * time.Second)
+		_, _ = s.pullPrefs()
+	}()
 	go s.noteNewVersion()
 	if cfg.Token != "" {
 		var uid string
@@ -483,6 +489,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/open-settings", s.hOpenSettings)
 	mux.HandleFunc("/api/minimize", s.hMinimize)
 	mux.HandleFunc("/api/window", s.hWindow)
+	mux.HandleFunc("/api/prefs", s.hPrefs)
 	mux.HandleFunc("/api/show", s.hShow)
 	mux.HandleFunc("/api/open-download", s.hOpenDownload)
 	mux.HandleFunc("/api/update-apply", s.hUpdateApply)
@@ -771,6 +778,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		_ = config.Save(cfg)
 		s.orch.SetConfig(cfg)
 		s.clips.SetSettings(clipSettings(cfg))
+		s.pushPrefsSoon() // cloud save (prefs.go)
 	}
 	s.mu.Lock()
 	out := map[string]any{
@@ -899,10 +907,12 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 			s.linkCode = ""
 			if err == nil && tok != "" {
 				s.cfg.Token = tok
+				s.cfg.CloudAt = 0 // a fresh link takes the account's settings
 				cfg := s.cfg
 				s.mu.Unlock()
 				_ = config.Save(cfg)
 				s.orch.SetConfig(cfg)
+				go func() { _, _ = s.pullPrefs() }()
 				name, av, uid := whoami(cfg.Endpoint, tok)
 				s.mu.Lock()
 				s.userID, s.identityAt = uid, time.Now()
