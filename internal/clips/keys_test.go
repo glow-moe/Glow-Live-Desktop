@@ -3,7 +3,7 @@ package clips
 import "testing"
 
 func TestParseKey(t *testing.T) {
-	for in, want := range map[string]string{"Alt+F8": "Alt+F8", "f5": "F5", "shift+ctrl+k": "Ctrl+Shift+K", "F12": "F12", "Win+Alt+9": "Alt+Win+9"} {
+	for in, want := range map[string]string{"Alt+F8": "Alt+F8", "f5": "F5", "shift+ctrl+k": "Ctrl+Shift+K", "F12": "F12", "Win+Alt+9": "Alt+Win+9", "insert": "Insert", "`": "`", "Ctrl+PageUp": "Ctrl+PageUp"} {
 		_, _, got, ok := ParseKey(in)
 		if !ok || got != want {
 			t.Errorf("ParseKey(%q) = %q %v, want %q", in, got, ok, want)

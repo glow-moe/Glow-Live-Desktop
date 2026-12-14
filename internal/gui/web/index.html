@@ -383,8 +383,8 @@
               <h2>Clip key</h2>
               <p>Saves the last seconds whenever you press it, in any game.</p>
               <label class="srow"><span class="st"><b>Use a clip key</b><small>Off: only big plays are clipped</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
-              <div class="srow"><span class="st"><b>The key</b><small id="clips-key-note">Press Change, then the key you want (F5, or Alt+F8...)</small></span>
-                <button class="btn ghost keybtn" id="clips-key">Alt+F8</button></div>
+              <div class="srow"><span class="st"><b>The key</b><small id="clips-key-note">Press it, then the key you want. One key alone still works in your game too.</small></span>
+                <button class="btn ghost keybtn" id="clips-key">F8</button></div>
               <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
                 <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
             </section>
@@ -658,7 +658,7 @@
         $("clips-auto").checked = c.clipsAutoPost === true;
         $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
         $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
-        $("clips-key").textContent = c.clipsKey || "Alt+F8";
+        $("clips-key").textContent = c.clipsKey || "F8";
         $("clips-keysec").value = String(c.clipsKeySec || 15);
       });
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
@@ -694,15 +694,16 @@
         $("clips-key").classList.remove("wait");
         if (e.key === "Escape") {
           const c = await api("config");
-          $("clips-key").textContent = c.clipsKey || "Alt+F8";
+          $("clips-key").textContent = c.clipsKey || "F8";
           return;
         }
-        const k = /^F\d{1,2}$/.test(e.key) ? e.key : e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : "";
+        const named = { Insert: "Insert", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Pause: "Pause", ScrollLock: "ScrollLock", Backquote: "`" };
+        const k = /^F\d{1,2}$/.test(e.key) ? e.key : named[e.code] || (e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : "");
         const spec = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
         const c = await api("config", { clipsKey: spec });
-        const got = c.clipsKey || "Alt+F8";
+        const got = c.clipsKey || "F8";
         $("clips-key").textContent = got;
-        $("clips-key-note").textContent = got === spec ? (/^F\d+$/.test(got) ? got + " on its own: other apps won't get " + got + " while the app runs." : "Saved.") : "That key can't be used. Try an F key, or Ctrl/Alt with a letter.";
+        $("clips-key-note").textContent = got === spec ? (got.includes("+") ? "Saved." : "Saved. " + got + " still works in your game and other apps too.") : "That key can't be used. Try an F key, Insert, Home, or Ctrl/Alt with a letter.";
         loadClips(true);
       }, true);
       $("clips-on").onchange = () => api("config", { clipsOn: $("clips-on").checked }).then(() => loadClips());

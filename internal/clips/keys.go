@@ -4,8 +4,10 @@ import (
 	"strings"
 )
 
-// The clip key, as the member picked it: "Alt+F8", "F5", "Ctrl+Shift+K".
-// Modifiers (Ctrl, Alt, Shift, Win) then one key: F1-F24, A-Z, 0-9.
+// The clip key, as the member picked it: "F8", "F5", "Alt+F8", "Ctrl+Shift+K".
+// Modifiers (Ctrl, Alt, Shift, Win) then one key: F1-F24, the few keys that
+// type nothing (Insert, Home, End, Page Up/Down, Pause, Scroll Lock) and `,
+// alone or with modifiers; A-Z and 0-9 only with a modifier.
 
 const (
 	modAlt      = 0x0001
@@ -14,8 +16,9 @@ const (
 	modWin      = 0x0008
 	modNoRepeat = 0x4000
 
-	// DefaultKey is the clip key until the member picks another.
-	DefaultKey = "Alt+F8"
+	// DefaultKey is the clip key until the member picks another: one key
+	// under the hand (Sam 12-15), which the game still gets too (hook).
+	DefaultKey = "F8"
 )
 
 // ParseKey reads a key the member picked: the RegisterHotKey modifiers, the
@@ -44,7 +47,12 @@ func ParseKey(spec string) (mods uint32, vk uint32, name string, ok bool) {
 			key = strings.ToUpper(p)
 		}
 	}
+	named := map[string]uint32{"INSERT": 0x2D, "HOME": 0x24, "END": 0x23, "PAGEUP": 0x21, "PAGEDOWN": 0x22, "PAUSE": 0x13, "SCROLLLOCK": 0x91, "`": 0xC0}
+	pretty := map[string]string{"INSERT": "Insert", "HOME": "Home", "END": "End", "PAGEUP": "PageUp", "PAGEDOWN": "PageDown", "PAUSE": "Pause", "SCROLLLOCK": "ScrollLock", "`": "`"}
 	switch {
+	case named[key] != 0:
+		vk = named[key]
+		key = pretty[key]
 	case len(key) >= 2 && key[0] == 'F' && isDigits(key[1:]):
 		n := atoi(key[1:])
 		if n < 1 || n > 24 {

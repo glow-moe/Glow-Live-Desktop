@@ -70,13 +70,13 @@ type Config struct {
 	ClipsBefore int    `json:"clipsBefore"` // seconds before the moment
 	ClipsAfter  int    `json:"clipsAfter"`  // seconds after it
 	ClipsAudio  bool   `json:"clipsAudio"`  // the game's sound (what you hear)
-	ClipsHotkey bool   `json:"clipsHotkey"` // Alt+F8 saves the last seconds
+	ClipsHotkey bool   `json:"clipsHotkey"` // the clip key (ClipsKey) saves the last seconds
 	ClipsDir    string `json:"clipsDir,omitempty"`
 	// Auto-post: the best clean big plays go to glow.moe after the match,
 	// waiting there for Publish; ClipsAutoPerDay of them a day (3).
 	ClipsAutoPost   bool `json:"clipsAutoPost"`
 	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
-	// The clip key ("Alt+F8", "F5"...) and how many seconds it saves.
+	// The clip key ("F8", "F5", "Alt+F8"...) and how many seconds it saves.
 	ClipsKey    string `json:"clipsKey,omitempty"`
 	ClipsKeySec int    `json:"clipsKeySec,omitempty"`
 	// The output whose sound goes in clips ("" = default) and the mic mixed
@@ -123,7 +123,8 @@ func Default() Config {
 		ClipsHotkey:        true,
 		ClipsAutoPerDay:    3,
 		ClipsAutoPost:      true, // it waits on glow for Publish, seen by no one else
-		ClipsKey:           "Alt+F8",
+		ClipsOn:            true, // the buffer runs only while a game is open; clips stay on the PC
+		ClipsKey:           "F8",
 		ClipsKeySec:        15,
 	}
 }
