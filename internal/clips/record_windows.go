@@ -36,8 +36,12 @@ func DefaultDir() string {
 	return defaultIn(videos)
 }
 
+// hideWindow starts ffmpeg with no window and below normal priority: when
+// the PC is busy the game goes first (Sam 12-15: the game never pays for
+// clips), and a clip at worst drops a frame.
 func hideWindow(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	const createNoWindow, belowNormal = 0x08000000, 0x00004000
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | belowNormal}
 }
 
 // An encoder is the filter after the screen grab plus the codec arguments.
@@ -55,8 +59,10 @@ var encoders = []encoder{
 	{name: "AMD AMF", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
 	{name: "AMD AMF", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
 	{name: "Intel Quick Sync", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
-	// No GPU encoder: 720p30 on the CPU, light enough to leave the game alone.
-	{name: "CPU (x264)", filter: ",hwdownload,format=bgra,scale=1280:-2", fps: 30, args: []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p"}},
+	// No GPU encoder: 720p30 on the CPU, on at most 4 threads with the
+	// superfast preset (measured 12-15 on a real clip: about a third less
+	// than veryfast, and ultrafast looked too rough for little more).
+	{name: "CPU (x264)", filter: ",hwdownload,format=bgra,scale=1280:-2:flags=fast_bilinear", fps: 30, args: []string{"-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "4"}},
 }
 
 func (e encoder) grab() string {
