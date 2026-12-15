@@ -259,3 +259,40 @@ func TestSidecarsMoveToHiddenFolder(t *testing.T) {
 		t.Fatal("sidecar stayed")
 	}
 }
+
+func TestOffGames(t *testing.T) {
+	m := New()
+	m.set.OffGames = []string{"contagion", "league"}
+	m.mu.Lock()
+	m.game, m.gameName = "steam", "Contagion"
+	off := m.offLocked()
+	m.game = "valorant"
+	val := m.offLocked()
+	m.game = "league"
+	lol := m.offLocked()
+	m.mu.Unlock()
+	if !off || val || !lol {
+		t.Fatalf("contagion %v valorant %v league %v", off, val, lol)
+	}
+	m.Follow(true, "steam", "Contagion", true)
+	if st := m.State(); m.live || !st.Off || st.ClipGame != "Contagion" {
+		t.Fatalf("live %v state %+v", m.live, st)
+	}
+	m.Follow(true, "valorant", "", true)
+	if st := m.State(); !m.live || st.Off {
+		t.Fatalf("valorant should record: live %v", m.live)
+	}
+}
+
+func TestDiskLow(t *testing.T) {
+	m := New()
+	m.set.Dir = t.TempDir()
+	m.mu.Lock()
+	low := m.diskLowLocked()
+	m.diskLow, m.diskAt = true, time.Now() // as if the drive were full
+	again := m.diskLowLocked()
+	m.mu.Unlock()
+	if low || !again {
+		t.Fatalf("low %v again %v", low, again)
+	}
+}

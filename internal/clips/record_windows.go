@@ -62,8 +62,42 @@ var encoders = []encoder{
 	// No GPU encoder: 720p30 on the CPU, on at most 4 threads with the
 	// superfast preset (measured 12-15 on a real clip: about a third less
 	// than veryfast, and ultrafast looked too rough for little more).
-	{name: "CPU (x264)", filter: ",hwdownload,format=bgra,scale=1280:-2:flags=fast_bilinear", fps: 30, args: []string{"-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "4"}},
+	{name: cpuEncoder, filter: ",hwdownload,format=bgra,scale=1280:-2:flags=fast_bilinear", fps: 30, args: []string{"-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "4"}},
 }
+
+// withQuality is e at the member's pick (Settings.Quality): "" keeps the
+// screen's own size at 60 FPS; "1080p60", "720p60" and "720p30" scale down
+// on the CPU (the GPU's own scalers don't take the grab's frames on this
+// ffmpeg, tried 12-15 on NVENC; scaling cost under 1% of an 8-thread PC). A
+// screen smaller than the pick keeps its size. The CPU encoder stays at
+// 720p30 whatever is picked.
+func withQuality(e encoder, q string) encoder {
+	h, fps := qualityOf(q)
+	if e.name == cpuEncoder || (h == 0 && (fps == 0 || fps == e.fps)) {
+		return e
+	}
+	out := e
+	out.args = append([]string(nil), e.args...)
+	if fps != 0 && fps != e.fps {
+		out.fps = fps
+		for i := 0; i+1 < len(out.args); i++ {
+			if out.args[i] == "-g" {
+				out.args[i+1] = fmt.Sprint(2 * fps) // a keyframe every 2 seconds
+			}
+		}
+	}
+	if h > 0 {
+		scale := fmt.Sprintf(",scale=-2:'min(ih,%d)':flags=fast_bilinear", h)
+		if strings.Contains(e.filter, "hwdownload") {
+			out.filter = e.filter + scale
+		} else {
+			out.filter = e.filter + ",hwdownload,format=bgra" + scale + ",format=nv12"
+		}
+	}
+	return out
+}
+
+const cpuEncoder = "CPU (x264)"
 
 func (e encoder) grab() string {
 	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
@@ -169,11 +203,12 @@ func (t tailWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startRecorder(ff, prefer string, pick soundPick) (recorder, error) {
+func startRecorder(ff, prefer string, pick soundPick, quality string) (recorder, error) {
 	var enc *encoder
 	var errs []string
 	order := make([]encoder, 0, len(encoders))
 	for _, e := range encoders {
+		e = withQuality(e, quality)
 		if e.name == prefer {
 			order = append([]encoder{e}, order...)
 		} else {
@@ -253,6 +288,7 @@ func startRecorder(ff, prefer string, pick soundPick) (recorder, error) {
 		return nil, err
 	}
 	r.cmd = cmd
+	tieToApp(cmd)
 	if snd != nil {
 		r.sound = snd
 		go snd.pump(stdin)

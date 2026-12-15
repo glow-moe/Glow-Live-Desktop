@@ -31,7 +31,8 @@ func clipSettings(c config.Config) clips.Settings {
 	// first-run Clips card (ClipsConsent).
 	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
 		AutoPost: c.ClipsAutoPost && c.ClipsConsent, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
-		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey, Toast: c.ClipsToast}
+		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey, Toast: c.ClipsToast,
+		Quality: c.ClipsQuality, OffGames: c.ClipsOffGames}
 }
 
 func (s *Server) wireClips() {

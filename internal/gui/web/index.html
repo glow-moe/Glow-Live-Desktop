@@ -520,6 +520,12 @@
                 <select class="sel" id="clips-maxgb"><option value="5">5 GB</option><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option></select></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
+              <div class="srow"><span class="st"><b>Quality</b><small>Lower is lighter on your PC and takes less space. A PC without a graphics card records 720p, 30 FPS.</small></span>
+                <select class="sel" id="clips-quality"><option value="">Your screen, 60 FPS</option><option value="1080p60">1080p, 60 FPS</option><option value="720p60">720p, 60 FPS</option><option value="720p30">720p, 30 FPS</option></select></div>
+              <h2 style="margin-top:20px">Games</h2>
+              <p>Turn a game off and nothing records while it's open.</p>
+              <div id="clips-games"></div>
+              <div class="cempty hide" id="clips-games-empty" style="padding:8px 0">Games show up here once you play them with clips on.</div>
             </section>
             <section class="ssec csec hide" data-csec="snd">
               <h2>Sound</h2>
@@ -995,7 +1001,48 @@
         $("shot-key").textContent = c.clipsShotKey || "F9";
         clipsConsent = c.clipsConsent === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
+        $("clips-quality").value = c.clipsQuality || "";
+        offGames = c.clipsOffGames || [];
       });
+      $("clips-quality").onchange = () => api("config", { clipsQuality: $("clips-quality").value });
+      // Games clips are off in (this PC's own list): the one open now, the ones
+      // with clips, and the ones turned off.
+      let offGames = [], lastClipGames = "";
+      function renderClipGames(st, all) {
+        const names = new Set(all.map((c) => c.game).filter((g) => g && g !== "steam"));
+        if (st.clipGame) names.add(st.clipGame);
+        for (const g of offGames) names.add(g);
+        const off = new Set(offGames.map((g) => g.toLowerCase()));
+        const list = [...names].sort((a, b) => (gameNames[a] || a).localeCompare(gameNames[b] || b));
+        const key = JSON.stringify([list, [...off], st.clipGame || ""]);
+        if (key === lastClipGames) return;
+        lastClipGames = key;
+        const box = $("clips-games");
+        box.innerHTML = "";
+        $("clips-games-empty").classList.toggle("hide", list.length > 0);
+        for (const g of list) {
+          const row = document.createElement("label");
+          row.className = "srow";
+          const st2 = document.createElement("span");
+          st2.className = "st";
+          const b = document.createElement("b");
+          b.textContent = gameNames[g] || g;
+          st2.append(b);
+          if (g === st.clipGame) st2.append(Object.assign(document.createElement("small"), { textContent: "Open now" }));
+          const sw = document.createElement("span");
+          sw.className = "sw";
+          sw.innerHTML = '<input type="checkbox" /><span></span>';
+          const input = sw.querySelector("input");
+          input.checked = !off.has(g.toLowerCase());
+          input.onchange = async () => {
+            const c = await api("config", { clipsOffGame: { game: g, off: !input.checked } });
+            offGames = (c && c.clipsOffGames) || offGames;
+            loadClips(true);
+          };
+          row.append(st2, sw);
+          box.append(row);
+        }
+      }
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
       $("clips-maxgb").onchange = () => api("config", { clipsMaxGB: Number($("clips-maxgb").value) });
       $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
@@ -1451,6 +1498,12 @@
         } else if (st.on && !st.ffmpeg) {
           main = "Can't record yet";
           sub = fg.err ? "Getting ffmpeg didn't work: " + fg.err + "." : "Getting ffmpeg, the free video tool clips are made with…";
+        } else if (st.on && st.off) {
+          main = "Off in this game";
+          sub = (gameNames[st.clipGame] || st.clipGame) + " is turned off in Settings, nothing records.";
+        } else if (st.on && st.diskLow && !st.recording) {
+          main = "Paused";
+          sub = st.err || "Your drive is almost full.";
         } else if (st.on && st.recording) {
           main = st.saving ? "Saving a clip…" : "Recording";
           sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
@@ -1476,6 +1529,7 @@
         const all = r.clips || [];
         $("cnt-pc").textContent = all.length || "";
         fillGames(all);
+        renderClipGames(st, all);
         const clips = all.filter((c) => (!cf.kind || (cf.kind === "shot") === (c.kind === "shot")) && (!cf.game || c.game === cf.game));
         // Picked ones that are gone (deleted, pruned) drop out.
         for (const id of [...cf.picked]) if (!all.some((c) => c.id === id)) cf.picked.delete(id);

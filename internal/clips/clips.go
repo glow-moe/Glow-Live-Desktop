@@ -65,6 +65,62 @@ type Settings struct {
 	ShotKey string
 	// Toast: the note on screen in game (recording, clip saved).
 	Toast bool
+	// Quality: "" (the screen's own size, 60 FPS), "1080p60", "720p60" or
+	// "720p30" (lighter for the PC and the disk). This PC's own, not synced.
+	Quality string
+	// OffGames: games nothing records in (Sam 12-15), each as a clip names
+	// its game ("league", or a Steam game's own name, "Contagion").
+	OffGames []string
+}
+
+// Under this much free on the clips drive (or temp, where the buffer is),
+// nothing new records: a full drive breaks more than clips.
+const (
+	diskLowLib  = 5 << 30
+	diskLowTemp = 1 << 30
+	diskLowNote = "Your drive is almost full, so clips are paused. Free up some space and they start again."
+)
+
+// diskLowLocked looks at most every 30 seconds.
+func (m *Manager) diskLowLocked() bool {
+	if time.Since(m.diskAt) < 30*time.Second {
+		return m.diskLow
+	}
+	m.diskAt = time.Now()
+	lib, tmp := freeBytes(m.libraryDirLocked()), freeBytes(os.TempDir())
+	low := (lib >= 0 && lib < diskLowLib) || (tmp >= 0 && tmp < diskLowTemp)
+	if low != m.diskLow {
+		applog.Printf("clips: drive low %v (clips %d MB free, temp %d MB)", low, lib>>20, tmp>>20)
+	}
+	m.diskLow = low
+	return low
+}
+
+// offLocked: the game being played is one the member turned clips off for.
+func (m *Manager) offLocked() bool {
+	g := m.clipGameLocked()
+	for _, o := range m.set.OffGames {
+		if strings.EqualFold(o, g) {
+			return true
+		}
+	}
+	return false
+}
+
+// Qualities are the picks for Settings.Quality.
+var Qualities = []string{"", "1080p60", "720p60", "720p30"}
+
+// qualityOf is a pick's height and frame rate (0: the screen's own).
+func qualityOf(q string) (height, fps int) {
+	switch q {
+	case "1080p60":
+		return 1080, 60
+	case "720p60":
+		return 720, 60
+	case "720p30":
+		return 720, 30
+	}
+	return 0, 0
 }
 
 // AudioDevice is a sound output or a mic, for the window's pickers.
@@ -120,6 +176,11 @@ type State struct {
 	MemMB int     `json:"memMB"`
 	// FFGet: ffmpeg is being fetched (or why it didn't come).
 	FFGet FFmpegGet `json:"ffget"`
+	// ClipGame is the game open now as its clips name it ("" none), Off
+	// whether clips are off for it, DiskLow the drive being nearly full.
+	ClipGame string `json:"clipGame"`
+	Off      bool   `json:"off"`
+	DiskLow  bool   `json:"diskLow"`
 }
 
 // recorder is the running buffer (record_windows.go; other systems have none).
@@ -155,6 +216,8 @@ type Manager struct {
 	encName   string // the encoder that worked last time, tried first
 	stopAt    time.Time
 	retryAt   time.Time
+	diskAt    time.Time // last look at the free space (diskLowLocked)
+	diskLow   bool
 	pending   *pendingSave
 	saving    bool
 	starting  bool // a buffer is being started (startLocked)
@@ -267,7 +330,7 @@ func (m *Manager) SetSettings(s Settings) {
 		m.shotOff, m.shotKey = nil, ""
 	}
 	// Sound changes need a new buffer; it starts again on the next apply.
-	if m.rec != nil && (m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic) && m.pending == nil && !m.saving {
+	if m.rec != nil && (m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic || m.set.Quality != s.Quality) && m.pending == nil && !m.saving {
 		m.rec.stop()
 		m.rec = nil
 	}
@@ -281,6 +344,7 @@ func (m *Manager) SetSettings(s Settings) {
 func (m *Manager) Game(game string, live bool) {
 	m.mu.Lock()
 	m.game, m.live = game, live && Recordable(game)
+	m.live = m.live && !m.offLocked()
 	m.mu.Unlock()
 	m.apply()
 }
@@ -291,8 +355,8 @@ func (m *Manager) Game(game string, live bool) {
 func (m *Manager) Follow(allowed bool, game, name string, live bool) {
 	m.mu.Lock()
 	m.allowed = allowed
-	m.game, m.live = game, live && Recordable(game)
-	m.gameName = strings.TrimSpace(name)
+	m.game, m.gameName = game, strings.TrimSpace(name)
+	m.live = live && Recordable(game) && !m.offLocked()
 	if !m.live {
 		m.autoSoonLocked() // the match is over: auto-post can look
 	}
@@ -380,6 +444,10 @@ func (m *Manager) save(title string, auto bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.rec == nil || !m.rec.alive() {
+		return false
+	}
+	if m.diskLowLocked() {
+		m.lastErr = diskLowNote
 		return false
 	}
 	// "Got it": a short sound the moment a clip starts (asked for or caught).
@@ -508,6 +576,13 @@ func (m *Manager) apply() {
 	if m.live {
 		m.stopAt = time.Time{}
 		if m.rec == nil && time.Now().After(m.retryAt) {
+			if m.diskLowLocked() {
+				m.lastErr = diskLowNote
+				return
+			}
+			if m.lastErr == diskLowNote {
+				m.lastErr = ""
+			}
 			m.startLocked()
 		}
 		return
@@ -538,9 +613,9 @@ func (m *Manager) startLocked() {
 		return
 	}
 	m.starting = true
-	prefer, audio := m.encName, soundPick{game: m.set.Audio, out: m.set.Out, mic: m.set.Mic}
+	prefer, audio, quality := m.encName, soundPick{game: m.set.Audio, out: m.set.Out, mic: m.set.Mic}, m.set.Quality
 	go func() {
-		rec, err := startRecorder(ff, prefer, audio)
+		rec, err := startRecorder(ff, prefer, audio, quality)
 		m.mu.Lock()
 		m.starting = false
 		if err != nil {
@@ -652,6 +727,10 @@ func (m *Manager) State() State {
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
 		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
 		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After, FFGet: m.ffget,
+		DiskLow: m.diskLow,
+	}
+	if Recordable(m.game) {
+		s.ClipGame, s.Off = m.clipGameLocked(), m.offLocked()
 	}
 	s.FFmpeg = s.Supported && FindFFmpeg() != ""
 	if m.rec != nil && m.rec.alive() {

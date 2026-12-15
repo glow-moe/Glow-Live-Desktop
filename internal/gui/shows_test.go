@@ -170,3 +170,15 @@ func TestShowsOfflineAndAnotherPC(t *testing.T) {
 		t.Fatalf("the newer change from another PC didn't come: %v", got)
 	}
 }
+
+func TestSetOff(t *testing.T) {
+	l := setOff(nil, "Contagion", true)
+	l = setOff(l, "contagion", true)
+	l = setOff(l, "league", true)
+	if len(l) != 2 || l[0] != "contagion" || l[1] != "league" {
+		t.Fatalf("%v", l)
+	}
+	if l = setOff(l, "CONTAGION", false); len(l) != 1 || l[0] != "league" {
+		t.Fatalf("%v", l)
+	}
+}

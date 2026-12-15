@@ -97,6 +97,11 @@ type Config struct {
 	// ClipsToast: a small note on screen in game (recording, clip saved).
 	ClipsToast   bool   `json:"clipsToast"`
 	ClipsShotKey string `json:"clipsShotKey,omitempty"`
+	// ClipsQuality: "" (the screen's own size, 60 FPS), "1080p60", "720p60"
+	// or "720p30". ClipsOffGames: games nothing records in, as clips name
+	// them ("league", "Contagion"). Both this PC's own.
+	ClipsQuality  string   `json:"clipsQuality,omitempty"`
+	ClipsOffGames []string `json:"clipsOffGames,omitempty"`
 	// Shows is "What shows up" (name masking, the stream delay, what the
 	// profile shows): kept here since 27.1, the app's own copy and the one it
 	// reads (Sam 12-15). glow.moe keeps a copy as the cloud save, and uses

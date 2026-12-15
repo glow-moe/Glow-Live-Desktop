@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -721,7 +722,12 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsShots         *bool   `json:"clipsShots"`
 			ClipsToast         *bool   `json:"clipsToast"`
 			ClipsShotKey       *string `json:"clipsShotKey"`
-			HideGame           *struct {
+			ClipsQuality       *string `json:"clipsQuality"`
+			ClipsOffGame       *struct {
+				Game string `json:"game"`
+				Off  bool   `json:"off"`
+			} `json:"clipsOffGame"`
+			HideGame *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
 			} `json:"hideGame"`
@@ -818,6 +824,12 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsToast != nil {
 			s.cfg.ClipsToast = *body.ClipsToast
 		}
+		if body.ClipsQuality != nil && slices.Contains(clips.Qualities, *body.ClipsQuality) {
+			s.cfg.ClipsQuality = *body.ClipsQuality
+		}
+		if g := body.ClipsOffGame; g != nil && strings.TrimSpace(g.Game) != "" && len(g.Game) <= 200 {
+			s.cfg.ClipsOffGames = setOff(s.cfg.ClipsOffGames, strings.TrimSpace(g.Game), g.Off)
+		}
 		if body.ClipsShotKey != nil {
 			if _, _, name, ok := clips.ParseKey(*body.ClipsShotKey); ok {
 				s.cfg.ClipsShotKey = name
@@ -875,11 +887,27 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsShots":         s.cfg.ClipsShots,
 		"clipsToast":         s.cfg.ClipsToast,
 		"clipsShotKey":       s.cfg.ClipsShotKey,
+		"clipsQuality":       s.cfg.ClipsQuality,
+		"clipsOffGames":      s.cfg.ClipsOffGames,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}
 	s.mu.Unlock()
 	writeJSON(w, out)
+}
+
+// setOff puts game in or out of the clips-off list (no doubles, any case).
+func setOff(list []string, game string, off bool) []string {
+	out := make([]string, 0, len(list)+1)
+	for _, g := range list {
+		if !strings.EqualFold(g, game) {
+			out = append(out, g)
+		}
+	}
+	if off && len(out) < 100 {
+		out = append(out, game)
+	}
+	return out
 }
 
 // setGameHiddenLocked adds or removes an appid from HiddenGames. Caller holds
