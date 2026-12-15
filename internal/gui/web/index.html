@@ -429,13 +429,13 @@
     <!-- ── First run of Clips: what it does, and the member's yes ── -->
     <div class="cmodal-bg hide" id="consent-bg"></div>
     <div class="card consent hide" id="consent">
-      <div class="uname" style="font-size:15px">Clips are here</div>
-      <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. Pick what you want, you can change it any time in Clips.</div>
+      <div class="uname" style="font-size:15px">Turn on Clips</div>
+      <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. It's off until you turn it on here. Pick what you want, you can change it any time in Clips.</div>
       <label class="srow"><span class="st"><b>Save clips of my big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
       <div class="muted" style="margin:10px 0 12px; font-size:12px">The first time, it gets ffmpeg (about 115 MB), the free video tool clips are made with.</div>
-      <button class="btn" id="cs-yes">Sounds good</button>
+      <button class="btn" id="cs-yes">Activate clips</button>
       <a href="#" id="cs-no" class="slink" style="display:block; text-align:center; margin-top:8px">Not now</a>
     </div>
 
@@ -906,6 +906,12 @@
       //    in its player. ──
       $("btn-clips").onclick = (e) => {
         e.preventDefault();
+        // Clips are opt-in (Sam 12-15): until the member activates them here,
+        // nothing records and ffmpeg isn't fetched.
+        if (clipsConsent === false) {
+          showConsent(true);
+          return;
+        }
         clipsOpen = true;
         settingsOpen = false;
         applyView(true);
@@ -971,18 +977,20 @@
         $("consent").classList.toggle("hide", !on);
         $("consent-bg").classList.toggle("hide", !on);
       };
-      const answerConsent = async (yes) => {
-        const on = yes && $("cs-on").checked;
-        await api("config", { clipsConsent: true, clipsOn: on, clipsAutoPost: on && $("cs-auto").checked, clipsMic: yes && $("cs-mic").checked ? "default" : "" });
+      const activateClips = async () => {
+        const on = $("cs-on").checked;
+        await api("config", { clipsConsent: true, clipsOn: on, clipsAutoPost: on && $("cs-auto").checked, clipsMic: $("cs-mic").checked ? "default" : "" });
         clipsConsent = true;
         showConsent(false);
         const c = await api("config");
         $("clips-on").checked = c.clipsOn === true;
         $("clips-auto").checked = c.clipsAutoPost === true;
+        $("btn-clips").click(); // into Clips: ffmpeg comes down there, with its progress
       };
-      $("cs-yes").onclick = () => answerConsent(true);
+      $("cs-yes").onclick = () => activateClips();
       $("clips-ffretry").onclick = async () => { await api("clips", { action: "get-ffmpeg" }); loadClips(true); };
-      $("cs-no").onclick = (e) => { e.preventDefault(); answerConsent(false); };
+      // Not now: the card goes, nothing changes (Clips asks again next time).
+      $("cs-no").onclick = (e) => { e.preventDefault(); showConsent(false); };
       // The sound devices, read when the Clips settings open.
       async function loadDevices() {
         const [d, c] = await Promise.all([api("clips", { action: "devices" }), api("config")]);
@@ -1787,7 +1795,6 @@
         clipParts = (s.clips && s.clipsParts) || {};
         $("shot-rows").classList.toggle("hide", !clipParts.shots);
         if (s.clips && s.openClips && !clipsOpen) $("btn-clips").click();
-        if (s.clips && clipsConsent === false && $("consent").classList.contains("hide")) showConsent(true);
         if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
         mainClips(s.clips);
 
