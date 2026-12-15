@@ -184,6 +184,21 @@
       .csub { font-size: 11.5px; color: #9a7fa8; line-height: 1.4; }
       .cside .btn { margin-top: 4px; padding: 8px; font-size: 12px; }
       .chead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+      .cfilter, .cselbar { flex-wrap: wrap; }
+      .cseg { display: inline-flex; padding: 3px; border-radius: 999px; background: #f6e4f7; border: 1px solid #eccbee; }
+      .cseg button { border: 0; background: transparent; color: #a24fc0; font: inherit; font-size: 12px; font-weight: 800; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+      .cseg button.on { background: #fff; color: #2a1736; box-shadow: 0 1px 3px rgba(42, 23, 54, 0.15); }
+      .cfsel { width: auto; min-width: 140px; padding: 6px 10px; font-size: 12px; }
+      .btn.csmall { width: auto; margin: 0; padding: 7px 13px; font-size: 12px; }
+      .btn.cdel { background: #e8476f; }
+      .btn.cdel:disabled { opacity: 0.45; }
+      .ccard.picked { outline: 3px solid #ff6fb5; outline-offset: 2px; border-radius: 16px; }
+      .ccard .tick { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 999px; background: rgba(14, 10, 24, 0.55); border: 2px solid #fff; }
+      .ccard.picked .tick { background: #ff6fb5; }
+      .ccard.picked .tick::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+      html.dark .cseg { background: #2a1d33; border-color: #3d2c48; }
+      html.dark .cseg button { color: #e0b3f5; }
+      html.dark .cseg button.on { background: #1a1024; color: #fff; }
       .cempty { padding: 40px 20px; border: 1px dashed #ecd2f5; border-radius: 16px; text-align: center; font-size: 13px; color: #9a7fa8; }
       .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
       .ccard { all: unset; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
@@ -466,6 +481,21 @@
         </nav>
         <div class="sbody">
           <div id="ctab-pc">
+            <!-- What's shown (a game, clips or screenshots), and picking several to delete. -->
+            <div class="chead cfilter" id="cf-row">
+              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="shot">Screenshots</button></div>
+              <select class="sel cfsel" id="cf-game"><option value="">Every game</option></select>
+              <span style="margin-left:auto"></span>
+              <button class="btn ghost csmall" id="cf-select">Select</button>
+              <button class="btn ghost csmall" id="cf-clean">Clean up</button>
+            </div>
+            <div class="chead cselbar hide" id="cf-bar">
+              <b id="cf-count">Pick the ones to delete</b>
+              <span style="margin-left:auto"></span>
+              <button class="btn ghost csmall" id="cf-all">Pick all shown</button>
+              <button class="btn csmall cdel" id="cf-del" disabled>Delete from this PC</button>
+              <button class="btn ghost csmall" id="cf-done">Done</button>
+            </div>
             <div class="cgrid" id="clips-list"></div>
             <div class="cempty hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
           </div>
@@ -1350,6 +1380,65 @@
 
       let lastClips = "";
       let lastQuota = null;
+      // The gallery's filters and picking (On this PC).
+      const cf = { kind: "", game: "", selecting: false, picked: new Set() };
+      let shownIds = [];
+      let lastAll = [];
+      function fillGames(all) {
+        lastAll = all;
+        const games = [...new Set(all.map((c) => c.game).filter(Boolean))].sort((a, b) => (gameNames[a] || a).localeCompare(gameNames[b] || b));
+        const sel = $("cf-game");
+        const want = JSON.stringify(games);
+        if (sel.dataset.games === want) return;
+        sel.dataset.games = want;
+        sel.textContent = "";
+        sel.append(Object.assign(document.createElement("option"), { value: "", textContent: "Every game" }));
+        for (const g of games) sel.append(Object.assign(document.createElement("option"), { value: g, textContent: gameNames[g] || g }));
+        if (!games.includes(cf.game)) cf.game = "";
+        sel.value = cf.game;
+      }
+      function showPicked() {
+        const n = cf.picked.size;
+        $("cf-count").textContent = n ? (n === 1 ? "1 picked" : n + " picked") : "Pick the ones to delete";
+        $("cf-del").disabled = n === 0;
+      }
+      const pick = (id) => {
+        if (cf.picked.has(id)) cf.picked.delete(id);
+        else cf.picked.add(id);
+        loadClips(true);
+      };
+      for (const b of document.querySelectorAll("#cf-kind button"))
+        b.onclick = () => {
+          cf.kind = b.dataset.k;
+          for (const x of document.querySelectorAll("#cf-kind button")) x.classList.toggle("on", x === b);
+          loadClips(true);
+        };
+      $("cf-game").onchange = () => { cf.game = $("cf-game").value; loadClips(true); };
+      $("cf-select").onclick = () => { cf.selecting = true; cf.picked.clear(); loadClips(true); };
+      $("cf-done").onclick = () => { cf.selecting = false; cf.picked.clear(); loadClips(true); };
+      $("cf-all").onclick = () => { for (const id of shownIds) cf.picked.add(id); loadClips(true); };
+      const deleteMany = async (ids) => {
+        const r = await api("clips", { action: "delete-many", ids });
+        const n = (r && r.deleted) || 0;
+        toast(n === 1 ? "Deleted 1 from this PC." : `Deleted ${n} from this PC.`);
+        cf.picked.clear();
+        cf.selecting = false;
+        loadClips(true);
+      };
+      $("cf-del").onclick = async () => {
+        const ids = [...cf.picked];
+        const up = lastAll.filter((c) => ids.includes(c.id) && c.posted).length;
+        if (!confirm(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC? This can't be undone.` + (up ? " The ones on glow stay on glow." : ""))) return;
+        await deleteMany(ids);
+      };
+      // Clean up: clips never posted and over a week old.
+      $("cf-clean").onclick = async () => {
+        const week = Date.now() - 7 * 864e5;
+        const old = lastAll.filter((c) => !c.posted && !c.post && c.at < week).map((c) => c.id);
+        if (!old.length) return toast("Nothing to clean up. Everything here is from this week or on glow.");
+        if (!confirm(`Delete ${old.length === 1 ? "1 clip" : old.length + " clips and screenshots"} you never posted that are over a week old? This can't be undone.`)) return;
+        await deleteMany(old);
+      };
       async function loadClips(force) {
         const r = await api("clips");
         const st = r.state || {};
@@ -1384,17 +1473,26 @@
         const q = (lastQuota = r.quota || null);
         $("clips-quota").classList.toggle("hide", !q);
         if (q) $("clips-quota").textContent = q.paused ? "Posting is paused for a bit." : `${q.used} of ${q.limit} posts this month`;
-        const clips = r.clips || [];
-        $("cnt-pc").textContent = clips.length || "";
+        const all = r.clips || [];
+        $("cnt-pc").textContent = all.length || "";
+        fillGames(all);
+        const clips = all.filter((c) => (!cf.kind || (cf.kind === "shot") === (c.kind === "shot")) && (!cf.game || c.game === cf.game));
+        // Picked ones that are gone (deleted, pruned) drop out.
+        for (const id of [...cf.picked]) if (!all.some((c) => c.id === id)) cf.picked.delete(id);
+        showPicked();
         // How full the folder is, next to its limit.
         const used = clips.reduce((n, c) => n + (c.bytes || 0), 0);
         const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(used ? 1 : 0, Math.round(n / 1e6)) + " MB");
         $("clips-used").textContent = `Using ${gb(used)} of ${$("clips-maxgb").value} GB now`;
         renderGlow(r.glow, clips, force);
-        const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
+        const key = JSON.stringify([cf.kind, cf.game, cf.selecting, [...cf.picked], q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
         $("clips-empty").classList.toggle("hide", clips.length > 0);
+        $("clips-empty").textContent = all.length ? "Nothing here with these filters." : "No clips yet. Your next big play lands here.";
+        $("cf-row").classList.toggle("hide", !all.length || cf.selecting);
+        $("cf-bar").classList.toggle("hide", !cf.selecting);
+        shownIds = clips.map((c) => c.id);
         const list = $("clips-list");
         list.textContent = "";
         for (const c of clips) {
@@ -1408,7 +1506,13 @@
             err = p.err || "Posting didn't work.";
           }
           if (c.posted) badge = c.posted.review ? ["wait", "In review"] : c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
-          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c), menu: () => localMenu(c), shot: c.kind === "shot" }));
+          const el2 = card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => (cf.selecting ? pick(c.id) : openLocal(c)), menu: () => localMenu(c), shot: c.kind === "shot" });
+          if (cf.selecting) {
+            el2.querySelector(".thumb").append(document.createElement("span"));
+            el2.querySelector(".thumb").lastChild.className = "tick";
+            el2.classList.toggle("picked", cf.picked.has(c.id));
+          }
+          list.append(el2);
         }
       }
 

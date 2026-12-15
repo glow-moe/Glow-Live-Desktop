@@ -111,9 +111,10 @@ func (s *Server) Close() { s.clips.Close() }
 func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var body struct {
-			Action string `json:"action"`
-			ID     string `json:"id"`
-			GlowID string `json:"glowId"`
+			Action string   `json:"action"`
+			ID     string   `json:"id"`
+			IDs    []string `json:"ids"` // delete-many
+			GlowID string   `json:"glowId"`
 			// Post: the part kept and whether it goes without sound.
 			From float64 `json:"from"`
 			To   float64 `json:"to"`
@@ -205,6 +206,16 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 			ok = s.clips.SaveNow()
 		case "delete":
 			ok = s.clips.Delete(body.ID)
+		case "delete-many":
+			// Several at once from this PC (a clip on glow stays there).
+			n := 0
+			for _, id := range body.IDs {
+				if n < 500 && s.clips.Delete(id) {
+					n++
+				}
+			}
+			writeJSON(w, map[string]any{"ok": true, "deleted": n})
+			return
 		case "play":
 			if p, found := s.clips.Path(body.ID, "mp4"); found {
 				openFile(p)
