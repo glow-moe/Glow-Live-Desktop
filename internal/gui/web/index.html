@@ -218,7 +218,31 @@
       .ccard .cm.err { color: #c0607a; white-space: normal; }
       .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.9); display: flex; align-items: center; justify-content: center; padding: 24px; }
       .pinner { position: relative; width: min(100%, 1000px); display: flex; flex-direction: column; gap: 14px; }
-      .pinner video { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); border-radius: 16px; background: #000; }
+      .pinner .gv { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); border-radius: 16px; overflow: hidden; background: #000; outline: none; }
+      .gv video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+      .gv:fullscreen { border-radius: 0; max-height: none; }
+      .gv.idle { cursor: none; }
+      .gv .gvbig { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 64px; height: 64px; display: grid; place-items: center; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28); background: linear-gradient(135deg, #ff6fb5, #9b6bff); box-shadow: 0 10px 30px -8px #ff6fb5; color: #fff; cursor: pointer; }
+      .gv .gvbig svg { margin-left: 3px; }
+      .gv.on .gvbig { display: none; }
+      .gv .gvc { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 10px 6px; background: linear-gradient(to top, rgba(8, 6, 16, 0.88), rgba(8, 6, 16, 0)); transition: opacity 0.2s; }
+      .gv.on.idle .gvc { opacity: 0; pointer-events: none; }
+      .gv .gvbar { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+      .gv .gvtrack { position: relative; width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); transition: height 0.12s; }
+      .gv .gvbar:hover .gvtrack { height: 6px; }
+      .gv .gvbuf, .gv .gvfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; }
+      .gv .gvbuf { background: rgba(255, 255, 255, 0.28); }
+      .gv .gvfill { background: linear-gradient(90deg, #9b6bff, #ff6fb5); }
+      .gv .gvknob { position: absolute; top: 50%; left: 0; width: 12px; height: 12px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 3px #ff6fb5; transform: translate(-50%, -50%) scale(0); transition: transform 0.12s; }
+      .gv .gvbar:hover .gvknob { transform: translate(-50%, -50%) scale(1); }
+      .gv .gvtip { position: absolute; bottom: 18px; transform: translateX(-50%); padding: 2px 7px; border-radius: 7px; background: rgba(14, 10, 24, 0.92); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; font-size: 11.5px; font-weight: 700; pointer-events: none; white-space: nowrap; display: none; }
+      .gv .gvbar:hover .gvtip { display: block; }
+      .gv .gvrow { display: flex; align-items: center; gap: 2px; }
+      .gv .gvb { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 10px; border: 0; background: transparent; color: #fff; cursor: pointer; font: inherit; font-size: 12px; font-weight: 800; }
+      .gv .gvb:hover { background: rgba(255, 255, 255, 0.1); }
+      .gv .gvb.slow { color: #ff6fb5; background: rgba(255, 255, 255, 0.1); }
+      .gv .gvt { color: #fff; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; margin-left: 4px; }
+      .gv .gvt span { color: rgba(255, 255, 255, 0.55); }
       .pclose { position: absolute; top: -6px; right: 0; transform: translateY(-100%); font: inherit; font-size: 12px; font-weight: 800; border: 0; border-radius: 999px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
       .pinfo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
       .pinfo > div:first-child { flex: 1; min-width: 200px; }
@@ -230,7 +254,7 @@
       .pbtn.del { color: #ffadc2; }
       .pbtn:disabled { opacity: 0.6; cursor: default; }
       .pnote { color: #ffc4d4; font-size: 12.5px; }
-      .pinner:has(.popts) video { max-height: calc(100vh - 400px); }
+      .pinner:has(.popts) .gv { max-height: calc(100vh - 400px); }
       .player { overflow-y: auto; }
       .popts { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); color: #f1e9fb; }
       .poh { font-weight: 800; font-size: 14px; }
@@ -1286,6 +1310,173 @@
         return c;
       }
 
+      // glow's video player, the same as the site's (components/clips/glow-video):
+      // a big play button, a seek bar, slow motion, sound, full screen. Space or
+      // K plays, the arrows skip 5 seconds, M is sound, F full screen, a double
+      // click full screen too. postOptions finds the <video> inside.
+      const GV_ICONS = {
+        play: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>',
+        pause: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+        slow: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13a6 6 0 1 0 12 0 4 4 0 1 0-8 0 2 2 0 0 0 4 0"/><circle cx="10" cy="13" r="8"/><path d="M2 21h12c4.4 0 8-3.6 8-8V7a2 2 0 1 0-4 0v6"/><path d="M18 3 19.1 5.2"/><path d="M22 3 20.9 5.2"/></svg>',
+        sound: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.7"/></svg>',
+        mute: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>',
+        full: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
+        unfull: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>',
+      };
+      const gvClock = (sec) => {
+        const s = Math.max(0, Math.floor(sec || 0));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      };
+      function glowVideo(src) {
+        const box = el("div", "gv");
+        box.tabIndex = 0;
+        const v = el("video");
+        v.playsInline = true;
+        if (src) {
+          v.src = src;
+          v.autoplay = true;
+        }
+        const btn = (cls, label, icon) => {
+          const b = el("button", "gvb " + cls);
+          b.type = "button";
+          b.title = label;
+          b.setAttribute("aria-label", label);
+          b.innerHTML = icon;
+          return b;
+        };
+        const big = el("button", "gvbig");
+        big.type = "button";
+        big.title = "Play";
+        big.setAttribute("aria-label", "Play");
+        big.innerHTML = GV_ICONS.play.replace(/18/g, "28");
+        const ctl = el("div", "gvc");
+        const bar = el("div", "gvbar");
+        bar.setAttribute("role", "slider");
+        bar.setAttribute("aria-label", "Seek");
+        const track = el("div", "gvtrack");
+        const buf = el("div", "gvbuf");
+        const fill = el("div", "gvfill");
+        const knob = el("div", "gvknob");
+        const tip = el("span", "gvtip");
+        track.append(buf, fill, knob);
+        bar.append(track, tip);
+        const row = el("div", "gvrow");
+        const pp = btn("", "Play", GV_ICONS.play);
+        const time = el("span", "gvt");
+        const gap = el("span");
+        gap.style.flex = "1";
+        const slow = btn("", "Slow motion", GV_ICONS.slow);
+        const snd = btn("", "Mute", GV_ICONS.sound);
+        const full = btn("", "Full screen", GV_ICONS.full);
+        row.append(pp, time, gap, slow, snd, full);
+        ctl.append(bar, row);
+        box.append(v, big, ctl);
+
+        const dur = () => (Number.isFinite(v.duration) ? v.duration : 0);
+        let dragging = false, idleT = 0, raf = 0;
+        const paint = () => {
+          const d = dur(), f = d ? Math.min(v.currentTime / d, 1) : 0;
+          fill.style.width = knob.style.left = f * 100 + "%";
+          time.innerHTML = gvClock(v.currentTime) + " <span>/ " + gvClock(d) + "</span>";
+          if (v.buffered.length && d) buf.style.width = Math.min(v.buffered.end(v.buffered.length - 1) / d, 1) * 100 + "%";
+        };
+        const loop = () => {
+          if (!dragging) paint();
+          raf = v.paused ? 0 : requestAnimationFrame(loop);
+        };
+        const toggle = () => (v.paused || v.ended ? v.play().catch(() => {}) : v.pause());
+        const seek = (to) => {
+          const d = dur();
+          if (!d) return;
+          v.currentTime = Math.min(Math.max(to, 0), d);
+          paint();
+        };
+        const at = (e) => {
+          const r = track.getBoundingClientRect();
+          return r.width ? Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) : 0;
+        };
+        const toggleFull = () => {
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
+        };
+        const wake = () => {
+          box.classList.remove("idle");
+          clearTimeout(idleT);
+          idleT = setTimeout(() => { if (!v.paused) box.classList.add("idle"); }, 2200);
+        };
+        const label = (b, text, icon) => {
+          b.title = text;
+          b.setAttribute("aria-label", text);
+          b.innerHTML = icon;
+        };
+
+        v.onclick = toggle;
+        v.ondblclick = toggleFull;
+        big.onclick = toggle;
+        pp.onclick = toggle;
+        snd.onclick = () => { v.muted = !v.muted; };
+        slow.onclick = () => {
+          const on = v.playbackRate !== 0.5;
+          v.playbackRate = on ? 0.5 : 1;
+          slow.classList.toggle("slow", on);
+          label(slow, "Slow motion", GV_ICONS.slow + (on ? "0.5x" : ""));
+        };
+        full.onclick = toggleFull;
+        v.onplay = () => {
+          box.classList.add("on");
+          label(pp, "Pause", GV_ICONS.pause);
+          wake();
+          if (!raf) raf = requestAnimationFrame(loop);
+        };
+        v.onpause = () => {
+          label(pp, "Play", GV_ICONS.play);
+          box.classList.remove("on", "idle");
+          big.style.width = big.style.height = "56px";
+          paint();
+        };
+        v.onloadedmetadata = paint;
+        v.onprogress = paint;
+        v.ontimeupdate = () => { if (!dragging && v.paused) paint(); };
+        v.onvolumechange = () => label(snd, v.muted ? "Turn the sound on" : "Mute", v.muted ? GV_ICONS.mute : GV_ICONS.sound);
+        document.addEventListener("fullscreenchange", () => {
+          const on = document.fullscreenElement === box;
+          label(full, on ? "Exit full screen" : "Full screen", on ? GV_ICONS.unfull : GV_ICONS.full);
+        });
+        bar.onpointerdown = (e) => {
+          bar.setPointerCapture(e.pointerId);
+          dragging = true;
+          seek(at(e) * dur());
+        };
+        bar.onpointermove = (e) => {
+          const f = at(e);
+          tip.style.left = f * 100 + "%";
+          tip.textContent = gvClock(f * dur());
+          if (dragging) seek(f * dur());
+        };
+        bar.onpointerup = (e) => {
+          dragging = false;
+          bar.releasePointerCapture(e.pointerId);
+        };
+        box.onpointermove = wake;
+        box.onpointerleave = () => { if (!v.paused) box.classList.add("idle"); };
+        box.onkeydown = (e) => {
+          const k = e.key.toLowerCase();
+          // Space or Enter on one of the buttons is that button's own click.
+          if ((k === " " || k === "enter") && e.target instanceof HTMLButtonElement) return;
+          if (k === " " || k === "k") toggle();
+          else if (k === "arrowleft") seek(v.currentTime - 5);
+          else if (k === "arrowright") seek(v.currentTime + 5);
+          else if (k === "m") v.muted = !v.muted;
+          else if (k === "f") toggleFull();
+          else return;
+          e.preventDefault();
+          wake();
+        };
+        paint();
+        setTimeout(() => box.focus({ preventScroll: true }), 0);
+        return box;
+      }
+
       // The player: the video, and under it what you can do with this clip.
       function closePlayer() {
         const p = document.querySelector(".player");
@@ -1299,14 +1490,13 @@
         const inner = el("div", "pinner");
         const x = el("button", "pclose", "Close");
         x.onclick = closePlayer;
-        const v = el(img ? "img" : "video", img ? "pimg" : "");
+        let v;
         if (img) {
+          v = el("img", "pimg");
           v.src = img;
           v.alt = "";
-        } else if (src) {
-          v.src = src;
-          v.controls = true;
-          v.autoplay = true;
+        } else {
+          v = glowVideo(src);
         }
         const info = el("div", "pinfo");
         const txt = el("div");
