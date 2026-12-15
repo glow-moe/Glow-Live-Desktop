@@ -7,6 +7,7 @@ import (
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
 	"github.com/glow-moe/glow-collector/internal/dota"
+	"github.com/glow-moe/glow-collector/internal/live"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
 
@@ -164,3 +165,48 @@ func TestLeagueAramAceIsNoClip(t *testing.T) {
 	}
 }
 
+func TestWinClips(t *testing.T) {
+	var got []string
+	o := &Orchestrator{onMoment: func(s string) { got = append(got, s) }}
+	now := time.Now()
+	data := &live.AllGameData{}
+	data.Events.Events = []live.Event{{EventName: "GameStart"}, {EventName: "GameEnd", EventTime: 1834, Result: "Win"}}
+	snap := snapshot.Snapshot{}
+	snap.Me.ChampName, snap.Me.ChampKey = "Ahri", "Ahri"
+	o.leagueWin(data, snap, now)
+	o.leagueWin(data, snap, now.Add(time.Second)) // the next frames
+	lose := &live.AllGameData{}
+	lose.Events.Events = []live.Event{{EventName: "GameEnd", EventTime: 900, Result: "Lose"}}
+	o.leagueWin(lose, snap, now)
+
+	o.cs2Win(cs2.Summary{Self: true, Phase: "gameover", Mode: "premier", Map: "de_dust2", Mine: 13, Theirs: 9}, now)
+	o.cs2Win(cs2.Summary{Self: true, Phase: "gameover", Mode: "premier", Map: "de_dust2", Mine: 13, Theirs: 9}, now)
+	o.cs2Win(cs2.Summary{Self: true, Phase: "gameover", Mode: "competitive", Map: "de_mirage", Mine: 7, Theirs: 13}, now)
+	o.cs2Win(cs2.Summary{Self: true, Phase: "live", Mode: "premier", Map: "de_inferno", Mine: 12, Theirs: 3}, now)
+	o.cs2Win(cs2.Summary{Self: true, Phase: "gameover", Mode: "deathmatch", Map: "de_inferno", Mine: 50, Theirs: 3}, now)
+
+	o.dotaWin(dota.Summary{Hero: "pudge", Match: "77", Won: true}, now)
+	o.dotaWin(dota.Summary{Hero: "pudge", Match: "77", Won: true}, now)
+	o.dotaWin(dota.Summary{Hero: "lina", Match: "78"}, now)
+
+	want := []string{"VICTORY as Ahri", "VICTORY on Dust II 13-9", "VICTORY as Pudge"}
+	if len(got) != len(want) {
+		t.Fatalf("caught %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("caught %v, want %v", got, want)
+		}
+	}
+}
+
+func TestDotaWonFromFrame(t *testing.T) {
+	frame := []byte(`{"map":{"game_state":"DOTA_GAMERULES_STATE_POST_GAME","win_team":"radiant","matchid":"9"},"player":{"team_name":"radiant","activity":"playing"},"hero":{"name":"npc_dota_hero_lina"}}`)
+	if s := dota.Summarize(frame); !s.Won || s.Playing {
+		t.Fatalf("won %v playing %v", s.Won, s.Playing)
+	}
+	lost := []byte(`{"map":{"game_state":"DOTA_GAMERULES_STATE_POST_GAME","win_team":"dire"},"player":{"team_name":"radiant"},"hero":{"name":"npc_dota_hero_lina"}}`)
+	if dota.Summarize(lost).Won {
+		t.Fatal("a loss is no win")
+	}
+}

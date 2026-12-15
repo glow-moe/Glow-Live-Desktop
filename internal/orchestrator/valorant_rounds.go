@@ -20,7 +20,9 @@ type valRounds struct {
 	started int64  // when it began (unix ms): its details end after this
 	score   int    // rounds played so far (both teams' scores)
 	mapName string
-	done    bool // the details came and the rounds were sorted
+	done    bool      // the details came and the rounds were sorted
+	savedAt time.Time // the last round put aside
+	ended   bool      // the match left INGAME (its last round put aside)
 }
 
 // OnRound is told each VALORANT round that ends (the match's key, the round's
@@ -42,6 +44,15 @@ func (o *Orchestrator) OnRounds(fn func(session string, keep map[int]string)) {
 func (o *Orchestrator) valorantRounds(v *valorant.State, mapName string, now time.Time) {
 	r := &o.valR
 	if v.Phase != "INGAME" {
+		// The match is over. Its last round counts only if the score moved for
+		// it before the end screen went; when it didn't, that round goes aside
+		// now (the buffer still has it): the winning round, for a VICTORY.
+		if r.session != "" && !r.done && !r.ended && r.score > 0 {
+			r.ended = true
+			if now.Sub(r.savedAt) > 20*time.Second {
+				o.roundEnded(r.session, r.score+1)
+			}
+		}
 		return
 	}
 	score := v.AllyScore + v.FoeScore
@@ -57,11 +68,16 @@ func (o *Orchestrator) valorantRounds(v *valorant.State, mapName string, now tim
 		return
 	}
 	r.score = score
+	r.savedAt = now
+	o.roundEnded(r.session, score) // the round that just ended is number score
+}
+
+func (o *Orchestrator) roundEnded(session string, n int) {
 	o.mu.Lock()
 	fn := o.onRound
 	o.mu.Unlock()
 	if fn != nil {
-		fn(r.session, score) // the round that just ended is number score
+		fn(session, n)
 	}
 }
 
@@ -74,10 +90,17 @@ func (o *Orchestrator) valorantKeep(f *valorant.Final) {
 	}
 	r.done = true
 	keep := map[int]string{}
+	last := 0
 	for _, rd := range f.Rounds {
 		if t := roundTitle(rd, r.mapName); t != "" {
 			keep[rd.N] = t
 		}
+		last = max(last, rd.N)
+	}
+	// A win: the last round is the VICTORY clip, unless it's a bigger play
+	// already (an ace that ended the match stays the ace).
+	if last > 0 && won(f) && keep[last] == "" {
+		keep[last] = "VICTORY" + onMap(r.mapName)
 	}
 	o.mu.Lock()
 	fn := o.onRounds
@@ -90,10 +113,7 @@ func (o *Orchestrator) valorantKeep(f *valorant.Final) {
 // roundTitle names a round worth a clip, "" for the rest: an ace, a 4K, a
 // clutch against two or more, a 3K.
 func roundTitle(rd valorant.FinalRound, mapName string) string {
-	where := ""
-	if mapName != "" {
-		where = " on " + mapName
-	}
+	where := onMap(mapName)
 	switch {
 	case rd.Kills >= 5:
 		return "ACE" + where
@@ -105,4 +125,27 @@ func roundTitle(rd valorant.FinalRound, mapName string) string {
 		return "3K" + where
 	}
 	return ""
+}
+
+func onMap(mapName string) string {
+	if mapName == "" {
+		return ""
+	}
+	return " on " + mapName
+}
+
+// won: the member's team took the match (deathmatch has no teams).
+func won(f *valorant.Final) bool {
+	mine := ""
+	for _, p := range f.Players {
+		if p.Self {
+			mine = p.Team
+		}
+	}
+	for _, t := range f.Teams {
+		if t.Won && mine != "" && t.Team == mine {
+			return true
+		}
+	}
+	return false
 }

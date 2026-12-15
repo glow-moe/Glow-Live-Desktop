@@ -165,6 +165,8 @@ type Event struct {
 	// Ace: the player who killed the last enemy, and their team ("ORDER" / "CHAOS").
 	Acer      string `json:"Acer"`
 	AcingTeam string `json:"AcingTeam"`
+	// Result is GameEnd's "Win" or "Lose".
+	Result string `json:"Result"`
 }
 
 type GameData struct {

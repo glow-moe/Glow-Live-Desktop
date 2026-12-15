@@ -1074,14 +1074,15 @@ type Orchestrator struct {
 	dotaSeenAt          time.Time
 	cs2Recv             *cs2.Receiver
 	cs2TriedAt          time.Time
-	cs2Last             cs2.Summary          // the member's own numbers, kept while they spectate (tick goroutine only)
-	cs2SeenAt, cs2Since time.Time            // CS2 open per Steam, for the restart hint
-	flash               momentFlash          // a big play on the Discord status (moments.go)
-	flashSeen           map[string]time.Time // moments already flashed, by key
-	dotaRun             dotaChain            // the member's kills in a row (moments.go)
-	onStatus            func(Status)         // every status set (clips follow the game)
-	onMoment            func(string)         // each big play, once (clips save it)
-	valR                valRounds            // VALORANT's rounds, for round clips (valorant_rounds.go)
+	cs2Last             cs2.Summary            // the member's own numbers, kept while they spectate (tick goroutine only)
+	cs2SeenAt, cs2Since time.Time              // CS2 open per Steam, for the restart hint
+	flash               momentFlash            // a big play on the Discord status (moments.go)
+	flashSeen           map[string]time.Time   // moments already flashed, by key
+	dotaRun             dotaChain              // the member's kills in a row (moments.go)
+	achievements        steam.AchievementWatch // the Steam game's unlocks, for clips (moments.go)
+	onStatus            func(Status)           // every status set (clips follow the game)
+	onMoment            func(string)           // each big play, once (clips save it)
+	valR                valRounds              // VALORANT's rounds, for round clips (valorant_rounds.go)
 	onRound             func(string, int)
 	onRounds            func(string, map[int]string)
 	pcScanAt            time.Time // last process list read for PcGames (tick goroutine only)
@@ -1453,6 +1454,7 @@ func (o *Orchestrator) tick() {
 			o.clearOverlay()
 		}
 	}()
+	o.steamAchievements(time.Now())
 
 	// Forza wins while telemetry is fresh (you're driving).
 	if fs, at := o.forza.get(); fs != nil && time.Since(at) < 10*time.Second {
@@ -1469,7 +1471,9 @@ func (o *Orchestrator) tick() {
 	// presence, or when Dota is hidden in the app's game list.
 	if cfg.SteamPresence && !o.gameHidden(dota.AppID) {
 		if frame, ok := o.ensureDota().Latest(15 * time.Second); ok {
-			if sum := dota.Summarize(frame); sum.Playing {
+			sum := dota.Summarize(frame)
+			o.dotaWin(sum, time.Now())
+			if sum.Playing {
 				o.dotaGodlike(sum, time.Now())
 				o.dotaMulti(sum, time.Now())
 				st := Status{Game: "dota2", InGame: true, Detail: dotaDetail(sum), AppID: dota.AppID, GameName: "Dota 2", Pushes: o.pushes, Delay: effDelay}
@@ -1492,6 +1496,7 @@ func (o *Orchestrator) tick() {
 				o.push(cfg, effDelay, cs2Push{Game: "cs2", Live: true, UpdatedAt: time.Now().UnixMilli(), Raw: frame}, &st)
 				app, _ := steamApp(cs2.AppID)
 				o.cs2Ace(sum, time.Now())
+				o.cs2Win(sum, time.Now())
 				o.presence(o.appFor("cs2", app), o.withFlash(o.styled("cs2", cs2Activity(sum, uname), cs2Vars(sum)), time.Now()))
 				o.set(st)
 				return
@@ -1559,6 +1564,7 @@ func (o *Orchestrator) tick() {
 		o.cacheOverlay(snap)
 		leagueOverlay = true
 		o.leaguePenta(snap, time.Now())
+		o.leagueWin(data, snap, time.Now())
 		o.presence(o.appFor("lol-game", orGlow(appLoL)), o.withFlash(o.styled("lol-game", leagueActivity(snap, data.GameData.GameTime, uname), leagueVars(snap)), time.Now()))
 		o.set(st)
 		return

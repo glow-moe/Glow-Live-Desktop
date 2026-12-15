@@ -113,3 +113,21 @@ func TestPickAuto(t *testing.T) {
 		t.Fatalf("a day-old clip went: %v", got)
 	}
 }
+
+// Wins and achievements are clips kept on the PC, never auto-posted (27.1).
+func TestWinsAndAchievementsStayHome(t *testing.T) {
+	for _, title := range []string{"VICTORY as Ahri", "VICTORY on Dust II 13-9", "ACHIEVEMENT: And Stay Out!", "ACHIEVEMENT: Steal the Ace"} {
+		if momentScore(title) >= autoMin {
+			t.Errorf("%q would auto-post (score %d)", title, momentScore(title))
+		}
+	}
+	if momentScore("VICTORY ROYALE") < autoMin || momentKind("VICTORY ROYALE") == momentKind("VICTORY as Ahri") {
+		t.Error("a Victory Royale is still the big one")
+	}
+	if momentScore("QUADRA KILL as Ahri") <= momentScore("VICTORY as Ahri") {
+		t.Error("a quadra that ended the game names the clip")
+	}
+	if !isWin("VICTORY as Ahri") || isWin("VICTORY ROYALE") || isWin("ACE as Ahri") {
+		t.Error("isWin")
+	}
+}

@@ -9,7 +9,9 @@ import (
 	"github.com/glow-moe/glow-collector/internal/discord"
 	"github.com/glow-moe/glow-collector/internal/dota"
 	"github.com/glow-moe/glow-collector/internal/fortnite"
+	"github.com/glow-moe/glow-collector/internal/live"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
+	"github.com/glow-moe/glow-collector/internal/steam"
 )
 
 // A big play (an ace, a penta kill) takes over the Discord status line for
@@ -238,4 +240,67 @@ func stealLine(text string) string {
 		return "HERALD STEAL"
 	}
 	return "DRAGON STEAL"
+}
+
+// Wins and achievements (Sam 12-15, 27.1): a clip each, kept on the PC (never
+// auto-posted: a win is every other match). The clip's title starts with
+// VICTORY or ACHIEVEMENT (clips/auto.go scores them).
+
+// leagueWin: League's GameEnd event says "Win" as the nexus falls. Once a game.
+func (o *Orchestrator) leagueWin(data *live.AllGameData, s snapshot.Snapshot, now time.Time) {
+	if data == nil {
+		return
+	}
+	for _, e := range data.Events.Events {
+		if e.EventName != "GameEnd" || !strings.EqualFold(e.Result, "win") {
+			continue
+		}
+		line := "VICTORY"
+		if s.Me.ChampName != "" {
+			line += " as " + s.Me.ChampName
+		}
+		o.catchOnce(fmt.Sprintf("lol:win:%s:%.0f", s.Me.ChampKey, e.EventTime), line, now)
+		return
+	}
+}
+
+// cs2Win: the match's end screen with the member's side ahead, in the modes
+// that are played to a score.
+func (o *Orchestrator) cs2Win(s cs2.Summary, now time.Time) {
+	if !s.Self || s.Phase != "gameover" || s.Mine <= s.Theirs {
+		return
+	}
+	switch s.Mode {
+	case "competitive", "premier", "wingman", "casual":
+	default:
+		return
+	}
+	o.catchOnce(fmt.Sprintf("cs2:win:%s:%d:%d", s.Map, s.Mine, s.Theirs),
+		fmt.Sprintf("VICTORY on %s %d-%d", cs2MapName(s.Map), s.Mine, s.Theirs), now)
+}
+
+// dotaWin: the match is over and the member's team took it.
+func (o *Orchestrator) dotaWin(s dota.Summary, now time.Time) {
+	if !s.Won || s.Hero == "" {
+		return
+	}
+	match := s.Match
+	if match == "" {
+		match = s.Hero
+	}
+	o.catchOnce("dota:"+match+":win", "VICTORY as "+dotaHeroName(s.Hero), now)
+}
+
+// steamAchievements: an achievement unlocked in the Steam game running now.
+// Tick goroutine only.
+func (o *Orchestrator) steamAchievements(now time.Time) {
+	o.mu.Lock()
+	on := o.onMoment != nil
+	o.mu.Unlock()
+	if !on {
+		return
+	}
+	for _, name := range o.achievements.Check(steam.RunningAppID(), now) {
+		o.caught("ACHIEVEMENT: " + name)
+	}
 }

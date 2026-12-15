@@ -357,6 +357,19 @@ func (m *Manager) clipGameLocked() string {
 	return m.game
 }
 
+// A win's clip: more of the fight that won it, little of the end screen.
+const (
+	winBefore = 30 * time.Second
+	winAfter  = 3 * time.Second
+)
+
+// isWin: a match won (VICTORY as Ahri), not Fortnite's Victory Royale (which
+// keeps the member's own seconds).
+func isWin(title string) bool {
+	t := strings.ToUpper(strings.TrimSpace(title))
+	return strings.HasPrefix(t, "VICTORY") && !strings.HasPrefix(t, "VICTORY ROYALE")
+}
+
 // Moment saves a clip around a big play the app caught.
 func (m *Manager) Moment(title string) { m.save(title, true) }
 
@@ -385,6 +398,10 @@ func (m *Manager) save(title string, auto bool) bool {
 	if !auto {
 		after = 2 * time.Second
 	}
+	win := auto && isWin(title)
+	if win && after > winAfter {
+		after = winAfter // the game's end screen comes, then the game goes
+	}
 	if p := m.pending; p != nil {
 		// Another moment while the last one is still being recorded: one clip
 		// that runs to the end of both, as long as it stays under a minute.
@@ -403,6 +420,9 @@ func (m *Manager) save(title string, auto bool) bool {
 	before := time.Duration(m.set.Before) * time.Second
 	if !auto {
 		before = time.Duration(m.set.KeySec) * time.Second // the clip key's own length
+	}
+	if win && before < winBefore {
+		before = winBefore // the last fight, not only the end
 	}
 	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
 	go m.finish(m.rec)

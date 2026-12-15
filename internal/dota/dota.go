@@ -204,6 +204,8 @@ type Summary struct {
 	// Streak is kills without dying (10 = Beyond Godlike); Match the match's id.
 	Streak int
 	Match  string
+	// Won: the match is over and the member's team took it.
+	Won bool
 }
 
 // Summarize reads a frame's basics.
@@ -213,9 +215,11 @@ func Summarize(frame json.RawMessage) Summary {
 			GameState string `json:"game_state"`
 			ClockTime int    `json:"clock_time"`
 			MatchID   string `json:"matchid"`
+			WinTeam   string `json:"win_team"`
 		} `json:"map"`
 		Player struct {
 			Activity   string `json:"activity"`
+			TeamName   string `json:"team_name"`
 			KillStreak int    `json:"kill_streak"`
 			Kills      int    `json:"kills"`
 			Deaths     int    `json:"deaths"`
@@ -232,6 +236,9 @@ func Summarize(frame json.RawMessage) Summary {
 	s := Summary{Kills: f.Player.Kills, Deaths: f.Player.Deaths, Assists: f.Player.Assists, Level: f.Hero.Level, Clock: f.Map.ClockTime, Streak: f.Player.KillStreak, Match: f.Map.MatchID}
 	if len(f.Hero.Name) > len("npc_dota_hero_") && f.Hero.Name[:len("npc_dota_hero_")] == "npc_dota_hero_" {
 		s.Hero = f.Hero.Name[len("npc_dota_hero_"):]
+	}
+	if f.Map.GameState == "DOTA_GAMERULES_STATE_POST_GAME" && f.Player.TeamName != "" && f.Map.WinTeam == f.Player.TeamName {
+		s.Won = true
 	}
 	switch f.Map.GameState {
 	case "DOTA_GAMERULES_STATE_HERO_SELECTION", "DOTA_GAMERULES_STATE_STRATEGY_TIME", "DOTA_GAMERULES_STATE_WAIT_FOR_PLAYERS_TO_LOAD":
