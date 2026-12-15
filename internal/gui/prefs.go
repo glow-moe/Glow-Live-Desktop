@@ -28,7 +28,7 @@ import (
 var syncKeys = []string{
 	"animePresence", "readingPresence", "musicPresence", "robloxPresence", "steamPresence", "splitcraftPresence",
 	"startHidden", "hideOnGame", "autoUpdate", "theme",
-	"clipsOn", "clipsBefore", "clipsAfter", "clipsAudio", "clipsHotkey", "clipsKey", "clipsKeySec", "clipsAutoPost", "clipsAutoPerDay", "clipsSound", "clipsShots", "clipsShotKey",
+	"clipsOn", "clipsBefore", "clipsAfter", "clipsAudio", "clipsHotkey", "clipsKey", "clipsKeySec", "clipsAutoPost", "clipsAutoPerDay", "clipsSound", "clipsShots", "clipsShotKey", "clipsToast",
 	"hiddenGames",
 }
 

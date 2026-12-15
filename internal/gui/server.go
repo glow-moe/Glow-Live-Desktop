@@ -716,6 +716,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsMaxGB         *int    `json:"clipsMaxGB"`
 			ClipsSound         *bool   `json:"clipsSound"`
 			ClipsShots         *bool   `json:"clipsShots"`
+			ClipsToast         *bool   `json:"clipsToast"`
 			ClipsShotKey       *string `json:"clipsShotKey"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
@@ -811,6 +812,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsShots != nil {
 			s.cfg.ClipsShots = *body.ClipsShots
 		}
+		if body.ClipsToast != nil {
+			s.cfg.ClipsToast = *body.ClipsToast
+		}
 		if body.ClipsShotKey != nil {
 			if _, _, name, ok := clips.ParseKey(*body.ClipsShotKey); ok {
 				s.cfg.ClipsShotKey = name
@@ -866,6 +870,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsMaxGB":         s.cfg.ClipsMaxGB,
 		"clipsSound":         s.cfg.ClipsSound,
 		"clipsShots":         s.cfg.ClipsShots,
+		"clipsToast":         s.cfg.ClipsToast,
 		"clipsShotKey":       s.cfg.ClipsShotKey,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,

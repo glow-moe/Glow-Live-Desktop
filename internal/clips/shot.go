@@ -93,6 +93,12 @@ func (m *Manager) Shot() bool {
 			return
 		}
 		applog.Printf("clips: screenshot %s (%d bytes)", c.ID, c.Bytes)
+		m.mu.Lock()
+		note := m.set.Toast
+		m.mu.Unlock()
+		if note {
+			showToast("Screenshot saved", "In your clips")
+		}
 		prune(dir, maxBytes)
 		if cb != nil {
 			cb(c)

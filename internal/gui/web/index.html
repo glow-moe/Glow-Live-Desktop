@@ -431,6 +431,7 @@
       <label class="srow"><span class="st"><b>Save clips of my big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
+      <div class="muted" style="margin:10px 0 12px; font-size:12px">The first time, it gets ffmpeg (about 115 MB), the free video tool clips are made with.</div>
       <button class="btn" id="cs-yes">Sounds good</button>
       <a href="#" id="cs-no" class="slink" style="display:block; text-align:center; margin-top:8px">Not now</a>
     </div>
@@ -455,6 +456,7 @@
           <div class="cside">
             <div class="crec"><span class="rec" id="clips-dot"></span><b id="clips-main">Off</b></div>
             <div class="csub" id="clips-sub"></div>
+            <button class="btn ghost hide" id="clips-ffretry" style="margin-top:8px">Try again</button>
             <button class="btn ghost hide" id="clips-save">Save the last seconds</button>
             <div class="csub hide" id="clips-quota"></div>
           </div>
@@ -502,6 +504,7 @@
               <div class="srow"><span class="st"><b>The key</b><small id="clips-key-note">Press it, then the key you want. One key alone still works in your game too.</small></span>
                 <button class="btn ghost keybtn" id="clips-key">F8</button></div>
               <label class="srow"><span class="st"><b>Click sound</b><small>A short sound when a clip saves, so you know it got it</small></span><span class="sw"><input type="checkbox" id="clips-sound" /><span></span></span></label>
+              <label class="srow"><span class="st"><b>Note on screen</b><small>A small note top right when it starts recording and when a clip saves. It never shows up in your clips.</small></span><span class="sw"><input type="checkbox" id="clips-toast" /><span></span></span></label>
               <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
                 <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
               <div id="shot-rows" class="hide">
@@ -947,6 +950,7 @@
         $("clips-maxgb").value = String(c.clipsMaxGB || 10);
         $("clips-sound").checked = c.clipsSound !== false;
         $("clips-shots").checked = c.clipsShots !== false;
+        $("clips-toast").checked = c.clipsToast !== false;
         $("shot-key").textContent = c.clipsShotKey || "F9";
         clipsConsent = c.clipsConsent === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
@@ -954,6 +958,7 @@
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
       $("clips-maxgb").onchange = () => api("config", { clipsMaxGB: Number($("clips-maxgb").value) });
       $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
+      $("clips-toast").onchange = () => api("config", { clipsToast: $("clips-toast").checked });
       $("clips-shots").onchange = () => api("config", { clipsShots: $("clips-shots").checked }).then(() => loadClips());
       // First run: nothing records or goes up until the member says what they want.
       let clipsConsent = null; // null until the config is read
@@ -971,6 +976,7 @@
         $("clips-auto").checked = c.clipsAutoPost === true;
       };
       $("cs-yes").onclick = () => answerConsent(true);
+      $("clips-ffretry").onclick = async () => { await api("clips", { action: "get-ffmpeg" }); loadClips(true); };
       $("cs-no").onclick = (e) => { e.preventDefault(); answerConsent(false); };
       // The sound devices, read when the Clips settings open.
       async function loadDevices() {
@@ -1313,9 +1319,13 @@
         const st = r.state || {};
         $("clips-dot").className = "rec" + (st.recording ? " on" : "");
         let main = "Off", sub = "Turn it on in Settings and your next game is kept.";
-        if (st.on && !st.ffmpeg) {
+        const fg = st.ffget || {};
+        if (st.on && !st.ffmpeg && fg.busy) {
+          main = "Getting ready…";
+          sub = `Getting ffmpeg, the free video tool clips are made with · ${fg.pct || 0}%`;
+        } else if (st.on && !st.ffmpeg) {
           main = "Can't record yet";
-          sub = "ffmpeg isn't on this PC.";
+          sub = fg.err ? "Getting ffmpeg didn't work: " + fg.err + "." : "Getting ffmpeg, the free video tool clips are made with…";
         } else if (st.on && st.recording) {
           main = st.saving ? "Saving a clip…" : "Recording";
           sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
@@ -1329,9 +1339,10 @@
           main = "Ready";
           sub = "It starts with your next game.";
         }
-        if (st.on && st.err) sub = st.err;
+        if (st.on && st.err && st.ffmpeg) sub = st.err;
         $("clips-main").textContent = main;
         $("clips-sub").textContent = sub;
+        $("clips-ffretry").classList.toggle("hide", !(st.on && !st.ffmpeg && !fg.busy && fg.err));
         $("clips-save").classList.toggle("hide", !st.recording);
         if (st.dir) $("clips-dir").textContent = st.dir;
         const q = (lastQuota = r.quota || null);

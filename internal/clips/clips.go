@@ -63,6 +63,8 @@ type Settings struct {
 	// account and the member wants it); ShotKey is that key (F9).
 	Shots   bool
 	ShotKey string
+	// Toast: the note on screen in game (recording, clip saved).
+	Toast bool
 }
 
 // AudioDevice is a sound output or a mic, for the window's pickers.
@@ -116,6 +118,8 @@ type State struct {
 	// and memory (MB) of ffmpeg and this app together. 0 while not recording.
 	CPU   float64 `json:"cpu"`
 	MemMB int     `json:"memMB"`
+	// FFGet: ffmpeg is being fetched (or why it didn't come).
+	FFGet FFmpegGet `json:"ffget"`
 }
 
 // recorder is the running buffer (record_windows.go; other systems have none).
@@ -158,8 +162,10 @@ type Manager struct {
 	hotkeyOff func()
 	shotKey   string
 	shotOff   func()
-	shooting  bool // a screenshot is being saved (shot.go)
-	shotsOpen bool // glow.moe opened screenshots for the account (AllowShots)
+	shooting  bool      // a screenshot is being saved (shot.go)
+	shotsOpen bool      // glow.moe opened screenshots for the account (AllowShots)
+	ffget     FFmpegGet // ffmpeg being fetched for this PC (getffmpeg.go)
+	ffgetAt   time.Time
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
 	cost      costSample            // the last CPU reading, for the next one's difference
@@ -331,6 +337,13 @@ func (m *Manager) save(title string, auto bool) bool {
 	if m.set.Sound && m.pending == nil {
 		go clickSound()
 	}
+	if m.set.Toast && m.pending == nil && !m.saving {
+		if auto {
+			go showToast("Clipped", strings.TrimSpace(title+" · saved to your clips"))
+		} else {
+			go showToast("Clip saved", fmt.Sprintf("The last %d seconds, in your clips", m.set.KeySec))
+		}
+	}
 	now := time.Now()
 	after := time.Duration(m.set.After) * time.Second
 	if !auto {
@@ -421,6 +434,10 @@ func (m *Manager) apply() {
 		m.stopLocked()
 		return
 	}
+	// Clips are on and this PC has no ffmpeg: fetch it once (getffmpeg.go).
+	if !m.ffget.Busy && FindFFmpeg() == "" {
+		go m.GetFFmpeg(false)
+	}
 	if m.rec != nil && !m.rec.alive() {
 		// ffmpeg went away (the game took the GPU, a driver reset): note it and
 		// try again in a bit.
@@ -484,6 +501,13 @@ func (m *Manager) startLocked() {
 		}
 		m.rec = rec
 		m.focus = nil
+		if m.set.Toast {
+			line := GameName(m.game)
+			if m.hotkey != "" {
+				line = m.hotkey + " saves a clip · " + line
+			}
+			go showToast("Recording", line)
+		}
 		go m.watchFocus(rec)
 		m.encName = rec.encoder()
 		m.lastErr = ""
@@ -574,7 +598,7 @@ func (m *Manager) State() State {
 	s := State{
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
 		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
-		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After,
+		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After, FFGet: m.ffget,
 	}
 	s.FFmpeg = s.Supported && FindFFmpeg() != ""
 	if m.rec != nil && m.rec.alive() {
