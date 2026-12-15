@@ -348,7 +348,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 	video := filepath.Join(work, "clip.mp4")
 	picture := filepath.Join(work, "clip.jpg")
 	from, to := cut.span(meta.Seconds)
-	if err := make720(ff, filepath.Join(dir, id+".mp4"), video, mark{logo: logoFile(), name: name}, from, to, cut.Mute); err != nil {
+	if err := make720(ff, filepath.Join(dir, id+".mp4"), video, clipMark(name), from, to, cut.Mute); err != nil {
 		return Posted{}, err
 	}
 	seconds := to - from
@@ -442,8 +442,8 @@ func startError(status int, code string, q *Quota) string {
 	return fmt.Sprintf("glow.moe didn't take the clip (%d)", status)
 }
 
-// The glow logo, bottom right on every clip that leaves this PC (Sam 12-15:
-// for everyone for now; Glow+ turning it off is for later).
+// The glow logo, bottom right on clips that leave this PC while watermarkOn
+// is on (Sam 12-15: off for about a month; Glow+ turning it off is for later).
 //
 //go:embed watermark.png
 var watermarkPNG []byte
@@ -485,6 +485,19 @@ type mark struct {
 	logo, name string
 }
 
+// watermarkOn: the logo and the address go on clips that leave this PC. Off
+// for now (Sam 12-15: off for about a month, then back at this smaller size).
+const watermarkOn = false
+
+// clipMark is what goes on a clip or a screenshot leaving this PC: nothing
+// while watermarkOn is off.
+func clipMark(name string) mark {
+	if !watermarkOn {
+		return mark{}
+	}
+	return mark{logo: logoFile(), name: name}
+}
+
 // filterPath writes a file path the way an ffmpeg filter reads it.
 func filterPath(p string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(filepath.ToSlash(p), ":", `\:`), "'", "")
@@ -498,12 +511,14 @@ func markFilter(m mark, font string) string { return markFilterAt(m, font, postH
 // gaps and the address grow with it from their 720p sizes.
 func markFilterAt(m mark, font string, h int) string {
 	px := func(v int) int { return (v*h + postHeight/2) / postHeight }
-	f := fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:%d[wm]", h, px(60))
+	// At 720p: the logo 44 px tall, 20 px in from the corner, the address
+	// (15 px) under it (Sam 12-15: smaller than the first 60 px).
+	f := fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:%d[wm]", h, px(44))
 	if m.name == "" || font == "" {
-		return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[out]", px(24), px(24))
+		return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[out]", px(20), px(20))
 	}
-	return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[o];", px(24), px(48)) +
-		fmt.Sprintf("[o]drawtext=fontfile='%s':text='glow.moe/%s':fontsize=%d:fontcolor=white:shadowcolor=black@0.6:shadowx=0:shadowy=%d:x=w-tw-%d:y=h-th-%d[out]", filterPath(font), m.name, px(19), px(2), px(26), px(20))
+	return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[o];", px(20), px(38)) +
+		fmt.Sprintf("[o]drawtext=fontfile='%s':text='glow.moe/%s':fontsize=%d:fontcolor=white:shadowcolor=black@0.6:shadowx=0:shadowy=%d:x=w-tw-%d:y=h-th-%d[out]", filterPath(font), m.name, px(15), px(2), px(21), px(16))
 }
 
 // make720 writes a 720p copy (never bigger than the clip itself) of from..to,
@@ -567,7 +582,7 @@ func (m *Manager) ShareCopy(id string) (string, error) {
 			return "", errors.New("that screenshot isn't here")
 		}
 		out := filepath.Join(dir, id+".jpg")
-		if err := markShot(ff, src, out, mark{logo: logoFile(), name: m.nameNow()}); err != nil {
+		if err := markShot(ff, src, out, clipMark(m.nameNow())); err != nil {
 			return "", err
 		}
 		return out, nil
@@ -591,7 +606,7 @@ func (m *Manager) ShareCopy(id string) (string, error) {
 		}
 	}
 	tmp := out + ".part.mp4"
-	if err := make720(ff, src, tmp, mark{logo: logoFile(), name: m.nameNow()}, 0, 0, false); err != nil {
+	if err := make720(ff, src, tmp, clipMark(m.nameNow()), 0, 0, false); err != nil {
 		return "", err
 	}
 	if err := os.Rename(tmp, out); err != nil {

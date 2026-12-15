@@ -194,7 +194,7 @@ func postShot(dir, id string, meta clipMeta, call SiteCall, name string, progres
 	}
 	defer os.RemoveAll(work)
 	picture := filepath.Join(work, "shot.jpg")
-	if err := markShot(ff, filepath.Join(dir, id+".jpg"), picture, mark{logo: logoFile(), name: name}); err != nil {
+	if err := markShot(ff, filepath.Join(dir, id+".jpg"), picture, clipMark(name)); err != nil {
 		return Posted{}, err
 	}
 	ps := fileSize(picture)

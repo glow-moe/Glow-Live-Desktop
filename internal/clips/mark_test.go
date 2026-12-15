@@ -50,3 +50,9 @@ func TestCutSpan(t *testing.T) {
 		t.Errorf("cleanName: %q", cleanName("Mel o'cet:x"))
 	}
 }
+
+func TestWatermarkOffForNow(t *testing.T) {
+	if m := clipMark("melocet"); watermarkOn || m.logo != "" || m.name != "" {
+		t.Fatalf("the watermark should be off for now: %+v", m)
+	}
+}
