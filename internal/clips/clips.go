@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -101,10 +102,15 @@ type State struct {
 	Dir       string `json:"dir"`
 	Before    int    `json:"before"`
 	After     int    `json:"after"`
+	// What recording costs right now: CPU (share of the whole PC, percent)
+	// and memory (MB) of ffmpeg and this app together. 0 while not recording.
+	CPU   float64 `json:"cpu"`
+	MemMB int     `json:"memMB"`
 }
 
 // recorder is the running buffer (record_windows.go; other systems have none).
 type recorder interface {
+	pid() int // ffmpeg's process, for what recording costs
 	ringDir() string
 	encoder() string
 	audio() bool
@@ -142,6 +148,7 @@ type Manager struct {
 	hotkeyOff func()
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
+	cost      costSample            // the last CPU reading, for the next one's difference
 	// auto-post (auto.go): the front window's samples, the clips waiting for
 	// the match to end, and the line to glow.moe.
 	focus     []focusSample
@@ -473,6 +480,7 @@ func (m *Manager) State() State {
 	s.FFmpeg = s.Supported && FindFFmpeg() != ""
 	if m.rec != nil && m.rec.alive() {
 		s.Recording, s.Encoder, s.Audio = true, m.rec.encoder(), m.rec.audio()
+		s.CPU, s.MemMB = m.costLocked(m.rec.pid())
 	}
 	return s
 }
@@ -845,4 +853,37 @@ func run(name string, args ...string) ([]byte, error) {
 func lastLine(b []byte) string {
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+type costSample struct {
+	at  time.Time
+	cpu uint64 // 100 ns units, ffmpeg + this app
+	pct float64
+	mem int
+}
+
+// costLocked is what ffmpeg (pid) and this app use: CPU as a share of the
+// whole PC since the last reading (two seconds apart at least), memory now.
+func (m *Manager) costLocked(pid int) (float64, int) {
+	now := time.Now()
+	if !m.cost.at.IsZero() && now.Sub(m.cost.at) < 2*time.Second {
+		return m.cost.pct, m.cost.mem
+	}
+	var cpu, mem uint64
+	for _, p := range []int{pid, selfPID()} {
+		if p <= 0 {
+			continue
+		}
+		if c, b, ok := procCost(p); ok {
+			cpu += c
+			mem += b
+		}
+	}
+	pct := 0.0
+	if !m.cost.at.IsZero() && cpu >= m.cost.cpu {
+		wall := now.Sub(m.cost.at).Seconds() * 1e7 // in 100 ns units
+		pct = float64(cpu-m.cost.cpu) / wall / float64(runtime.NumCPU()) * 100
+	}
+	m.cost = costSample{at: now, cpu: cpu, pct: pct, mem: int(mem >> 20)}
+	return pct, m.cost.mem
 }

@@ -58,3 +58,10 @@ func TestCfg(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestSummarizeStreak(t *testing.T) {
+	s := Summarize([]byte(`{"map":{"game_state":"DOTA_GAMERULES_STATE_GAME_IN_PROGRESS","matchid":"7712"},"player":{"activity":"playing","kill_streak":10,"kills":12},"hero":{"name":"npc_dota_hero_juggernaut"}}`))
+	if s.Streak != 10 || s.Match != "7712" || !s.Playing {
+		t.Fatalf("summary: %+v", s)
+	}
+}

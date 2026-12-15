@@ -1122,6 +1122,8 @@
         } else if (st.on && st.recording) {
           main = st.saving ? "Saving a clip…" : "Recording";
           sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
+          // What it costs, so anyone can see it doesn't eat the game.
+          if (st.memMB) sub += ` · ${st.cpu < 0.1 ? "<0.1" : st.cpu.toFixed(1)}% CPU, ${st.memMB} MB`;
           if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · " + $("clips-key").textContent + " is taken by another app";
         } else if (st.on && st.starting) {
           main = "Starting…";

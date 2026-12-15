@@ -1444,6 +1444,7 @@ func (o *Orchestrator) tick() {
 	if cfg.SteamPresence && !o.gameHidden(dota.AppID) {
 		if frame, ok := o.ensureDota().Latest(15 * time.Second); ok {
 			if sum := dota.Summarize(frame); sum.Playing {
+				o.dotaGodlike(sum, time.Now())
 				st := Status{Game: "dota2", InGame: true, Detail: dotaDetail(sum), AppID: dota.AppID, GameName: "Dota 2", Pushes: o.pushes, Delay: effDelay}
 				o.push(cfg, effDelay, dotaPush{Game: "dota2", Live: true, UpdatedAt: time.Now().UnixMilli(), Raw: frame}, &st)
 				app, named := steamApp(dota.AppID)

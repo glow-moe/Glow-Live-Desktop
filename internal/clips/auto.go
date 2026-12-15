@@ -90,6 +90,8 @@ func momentScore(title string) int {
 	switch {
 	case strings.HasPrefix(t, "PENTA"), strings.HasPrefix(t, "VICTORY ROYALE"):
 		return 100
+	case strings.HasPrefix(t, "BEYOND GODLIKE"): // Dota: ten kills without dying
+		return 90
 	case strings.HasPrefix(t, "ACE ON"): // CS2: the whole enemy team alone
 		return 90
 	case strings.Contains(t, "STEAL"):
@@ -108,6 +110,8 @@ func momentKind(title string) string {
 		return "penta"
 	case strings.HasPrefix(t, "VICTORY ROYALE"):
 		return "victory"
+	case strings.HasPrefix(t, "BEYOND GODLIKE"):
+		return "godlike"
 	case strings.HasPrefix(t, "ACE ON"):
 		return "cs2-ace"
 	case strings.Contains(t, "STEAL"):

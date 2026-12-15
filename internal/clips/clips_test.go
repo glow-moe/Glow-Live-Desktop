@@ -74,6 +74,8 @@ func TestSaveMergesMoments(t *testing.T) {
 
 type fakeRec struct{}
 
+func (fakeRec) pid() int { return 0 }
+
 func (fakeRec) ringDir() string { return "" }
 func (fakeRec) encoder() string { return "test" }
 func (fakeRec) audio() bool     { return false }

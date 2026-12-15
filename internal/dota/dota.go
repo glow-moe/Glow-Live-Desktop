@@ -201,6 +201,9 @@ type Summary struct {
 	Assists int
 	Clock   int // seconds, negative before the horn
 	Draft   bool
+	// Streak is kills without dying (10 = Beyond Godlike); Match the match's id.
+	Streak int
+	Match  string
 }
 
 // Summarize reads a frame's basics.
@@ -209,12 +212,14 @@ func Summarize(frame json.RawMessage) Summary {
 		Map struct {
 			GameState string `json:"game_state"`
 			ClockTime int    `json:"clock_time"`
+			MatchID   string `json:"matchid"`
 		} `json:"map"`
 		Player struct {
-			Activity string `json:"activity"`
-			Kills    int    `json:"kills"`
-			Deaths   int    `json:"deaths"`
-			Assists  int    `json:"assists"`
+			Activity   string `json:"activity"`
+			KillStreak int    `json:"kill_streak"`
+			Kills      int    `json:"kills"`
+			Deaths     int    `json:"deaths"`
+			Assists    int    `json:"assists"`
 		} `json:"player"`
 		Hero struct {
 			Name  string `json:"name"`
@@ -224,7 +229,7 @@ func Summarize(frame json.RawMessage) Summary {
 	if jsonx.Unmarshal(frame, &f) != nil {
 		return Summary{}
 	}
-	s := Summary{Kills: f.Player.Kills, Deaths: f.Player.Deaths, Assists: f.Player.Assists, Level: f.Hero.Level, Clock: f.Map.ClockTime}
+	s := Summary{Kills: f.Player.Kills, Deaths: f.Player.Deaths, Assists: f.Player.Assists, Level: f.Hero.Level, Clock: f.Map.ClockTime, Streak: f.Player.KillStreak, Match: f.Map.MatchID}
 	if len(f.Hero.Name) > len("npc_dota_hero_") && f.Hero.Name[:len("npc_dota_hero_")] == "npc_dota_hero_" {
 		s.Hero = f.Hero.Name[len("npc_dota_hero_"):]
 	}

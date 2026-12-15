@@ -7,6 +7,7 @@ import (
 
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
+	"github.com/glow-moe/glow-collector/internal/dota"
 	"github.com/glow-moe/glow-collector/internal/fortnite"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
@@ -65,6 +66,19 @@ func (o *Orchestrator) fortniteWin(f fortnite.State, now time.Time) {
 	}
 	o.flashSeen[key] = now
 	o.caught("VICTORY ROYALE")
+}
+
+// dotaGodlike flashes Beyond Godlike: ten kills without dying, once a match
+// (glow.moe's server/live-moments reads the same streak).
+func (o *Orchestrator) dotaGodlike(s dota.Summary, now time.Time) {
+	if s.Streak < 10 || s.Hero == "" {
+		return
+	}
+	match := s.Match
+	if match == "" {
+		match = s.Hero
+	}
+	o.flashMoment("dota:"+match+":godlike", "BEYOND GODLIKE as "+dotaHeroName(s.Hero), now)
 }
 
 // withFlash puts a running flash on the status line.
