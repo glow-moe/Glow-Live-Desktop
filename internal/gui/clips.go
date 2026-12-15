@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/glow-moe/glow-collector/internal/applog"
 	"github.com/glow-moe/glow-collector/internal/clips"
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
@@ -38,6 +39,7 @@ func clipSettings(c config.Config) clips.Settings {
 func (s *Server) wireClips() {
 	s.clips = clips.New()
 	s.clips.SetSettings(clipSettings(s.cfg))
+	go s.clips.Heartbeat(applog.Printf)
 	s.orch.OnStatus(func(st orchestrator.Status) {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)
