@@ -48,7 +48,9 @@ type Server struct {
 	// (Settings, the Clips gallery), or back to the corner widget.
 	clipsWindow func(big bool)
 	// darkTitle (set by main): the title bar dark or light, with the page.
-	darkTitle  func(on bool)
+	darkTitle func(on bool)
+	// fullWindow (set by main): a clip full screen fills the whole monitor.
+	fullWindow func(on bool)
 	updateVer  string    // latest release when this build is behind it, else ""
 	updateAt   time.Time // when updateVer was published
 	autoFailed string    // a release the automatic update couldn't install this session
@@ -110,6 +112,14 @@ func (s *Server) SetDarkTitle(fn func(on bool)) {
 }
 
 // SetClipsWindow registers how the window grows for Clips and shrinks back.
+// SetFullWindow: the window over the whole monitor while a clip plays full
+// screen, back after.
+func (s *Server) SetFullWindow(fn func(on bool)) {
+	s.mu.Lock()
+	s.fullWindow = fn
+	s.mu.Unlock()
+}
+
 func (s *Server) SetClipsWindow(fn func(big bool)) {
 	s.mu.Lock()
 	s.clipsWindow = fn
@@ -1057,11 +1067,15 @@ func (s *Server) hWindow(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Big  *bool `json:"big"`
 		Dark *bool `json:"dark"` // the page went dark or light: the title bar follows
+		Full *bool `json:"full"` // a clip went full screen (or came back)
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	s.mu.Lock()
-	size, title := s.clipsWindow, s.darkTitle
+	size, title, full := s.clipsWindow, s.darkTitle, s.fullWindow
 	s.mu.Unlock()
+	if body.Full != nil && full != nil {
+		full(*body.Full)
+	}
 	if body.Big != nil && size != nil {
 		size(*body.Big)
 	}

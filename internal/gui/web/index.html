@@ -243,7 +243,8 @@
       .gv .gvb.slow { color: #ff6fb5; background: rgba(255, 255, 255, 0.1); }
       .gv .gvt { color: #fff; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; margin-left: 4px; }
       .gv .gvt span { color: rgba(255, 255, 255, 0.55); }
-      .pclose { position: absolute; top: -6px; right: 0; transform: translateY(-100%); font: inherit; font-size: 12px; font-weight: 800; border: 0; border-radius: 999px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+      .pclose { position: absolute; top: -8px; right: 0; transform: translateY(-100%); display: flex; align-items: center; gap: 7px; font: inherit; font-size: 15px; font-weight: 800; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; padding: 10px 20px; background: rgba(255, 255, 255, 0.16); color: #fff; cursor: pointer; }
+      .pclose:hover { background: rgba(255, 255, 255, 0.26); }
       .pinfo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
       .pinfo > div:first-child { flex: 1; min-width: 200px; }
       .ptitle { color: #fff; font-weight: 800; font-size: 17px; }
@@ -1438,9 +1439,15 @@
         v.onprogress = paint;
         v.ontimeupdate = () => { if (!dragging && v.paused) paint(); };
         v.onvolumechange = () => label(snd, v.muted ? "Turn the sound on" : "Mute", v.muted ? GV_ICONS.mute : GV_ICONS.sound);
+        // The page's full screen only fills the window: the app makes the
+        // window cover the whole monitor too, and puts it back after (also
+        // when the player closes while full).
+        let wasFull = false;
         document.addEventListener("fullscreenchange", () => {
           const on = document.fullscreenElement === box;
           label(full, on ? "Exit full screen" : "Full screen", on ? GV_ICONS.unfull : GV_ICONS.full);
+          if (on !== wasFull) api("window", { full: on });
+          wasFull = on;
         });
         bar.onpointerdown = (e) => {
           bar.setPointerCapture(e.pointerId);
@@ -1488,7 +1495,8 @@
         closePlayer();
         const box = el("div", "player");
         const inner = el("div", "pinner");
-        const x = el("button", "pclose", "Close");
+        const x = el("button", "pclose");
+        x.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>Close';
         x.onclick = closePlayer;
         let v;
         if (img) {

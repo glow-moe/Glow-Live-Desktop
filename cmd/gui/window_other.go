@@ -13,3 +13,6 @@ func darkTitle(win unsafe.Pointer, on bool) {}
 
 // centerWindow: no-op here too.
 func centerWindow(win unsafe.Pointer) {}
+
+// fullWindow: the page's own full screen is enough here.
+func fullWindow(win unsafe.Pointer, on bool) {}

@@ -214,6 +214,7 @@ func main() {
 	})
 	srv.SetShowWindow(func() { w.Dispatch(func() { showWindow(w.Window()) }) })
 	srv.SetDarkTitle(func(on bool) { w.Dispatch(func() { darkTitle(w.Window(), on) }) })
+	srv.SetFullWindow(func(on bool) { w.Dispatch(func() { fullWindow(w.Window(), on) }) })
 	// Clips: a big window in the middle of the screen, then the corner again.
 	const clipsW, clipsH = 1120, 760
 	srv.SetClipsWindow(func(big bool) {

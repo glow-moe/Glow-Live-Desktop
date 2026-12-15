@@ -63,3 +63,6 @@ func centerWindow(win unsafe.Pointer) {}
 
 // darkTitle: GTK draws its own title bar here.
 func darkTitle(win unsafe.Pointer, on bool) {}
+
+// fullWindow: the page's own full screen is enough here.
+func fullWindow(win unsafe.Pointer, on bool) {}
