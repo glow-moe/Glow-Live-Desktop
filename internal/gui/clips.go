@@ -1,11 +1,8 @@
 package gui
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -19,7 +16,6 @@ import (
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
 	"github.com/glow-moe/glow-collector/internal/pair"
-	"github.com/glow-moe/glow-collector/internal/poster"
 )
 
 // The clip buffer (internal/clips), wired to the app: it follows the game from
@@ -252,35 +248,7 @@ func (s *Server) clipSite() clips.SiteCall {
 	s.mu.Unlock()
 	s.clips.SetName(name) // glow.moe/<name> under the logo
 	return func(method string, body any, out any) (int, error) {
-		if tok == "" {
-			return 0, errors.New("not linked")
-		}
-		var rd io.Reader
-		if body != nil {
-			b, err := json.Marshal(body)
-			if err != nil {
-				return 0, err
-			}
-			rd = bytes.NewReader(b)
-		}
-		req, err := http.NewRequest(method, base+"/api/live/clips", rd)
-		if err != nil {
-			return 0, err
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
-		req.Header.Set("X-Glow-Live-Version", poster.Version())
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		resp, err := poster.Do(&http.Client{Timeout: 20 * time.Second}, req)
-		if err != nil {
-			return 0, err
-		}
-		defer resp.Body.Close()
-		if out != nil {
-			_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
-		}
-		return resp.StatusCode, nil
+		return siteCall(base+"/api/live/clips", tok, 20*time.Second, method, body, out)
 	}
 }
 

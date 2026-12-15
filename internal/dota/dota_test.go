@@ -1,6 +1,7 @@
 package dota
 
 import (
+	"github.com/glow-moe/glow-collector/internal/gsi"
 	"strings"
 	"testing"
 )
@@ -16,8 +17,8 @@ const frame = `{
 }`
 
 func TestAccept(t *testing.T) {
-	r := &Receiver{token: "0123456789abcdef0123456789abcdef"}
-	out, err := r.accept([]byte(frame))
+	r := gsi.New("0123456789abcdef0123456789abcdef", keepFrame)
+	out, err := r.Accept([]byte(frame))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestAccept(t *testing.T) {
 	if !strings.Contains(s, `"wearable0":9741`) {
 		t.Errorf("the hero's cosmetics should be forwarded: %s", s)
 	}
-	if _, err := (&Receiver{token: "ffffffffffffffffffffffffffffffff"}).accept([]byte(frame)); err == nil {
+	if _, err := (gsi.New("ffffffffffffffffffffffffffffffff", keepFrame)).Accept([]byte(frame)); err == nil {
 		t.Error("a wrong token must be refused")
 	}
 }
@@ -54,7 +55,7 @@ func TestCfg(t *testing.T) {
 	if !strings.Contains(c, "\"wearables\"\t\"1\"") {
 		t.Fatal("the cfg should ask Dota for wearables")
 	}
-	if !strings.Contains(c, `"uri"		"http://127.0.0.1:47101/"`) || tokenRE.FindStringSubmatch(c)[1] != "0123456789abcdef0123456789abcdef" {
+	if !strings.Contains(c, `"uri"		"http://127.0.0.1:47101/"`) || gsi.TokenRE.FindStringSubmatch(c)[1] != "0123456789abcdef0123456789abcdef" {
 		t.Fatal(c)
 	}
 }

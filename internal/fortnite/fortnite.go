@@ -92,7 +92,6 @@ type Final struct {
 }
 
 var (
-	tsRe       = regexp.MustCompile(`^\[(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2}):(\d{3})\]`)
 	loadMapRe  = regexp.MustCompile(`LogLoad: LoadMap: (\S+)`)
 	phaseRe    = regexp.MustCompile(`NewPhase = EAthenaGamePhase::([A-Za-z]+)`)
 	playlistRe = regexp.MustCompile(`PlaylistName is (Playlist_[A-Za-z0-9_]+)`)
@@ -292,17 +291,7 @@ func (s *State) equip(slot, id string) {
 }
 
 // stamp is the line's own time (the log writes UTC), or zero.
-func stamp(line string) time.Time {
-	m := tsRe.FindStringSubmatch(line)
-	if m == nil {
-		return time.Time{}
-	}
-	n := make([]int, 7)
-	for i := range n {
-		n[i], _ = strconv.Atoi(m[i+1])
-	}
-	return time.Date(n[0], time.Month(n[1]), n[2], n[3], n[4], n[5], n[6]*int(time.Millisecond), time.UTC)
-}
+func stamp(line string) time.Time { return logtail.UnrealStamp(line) }
 
 func logPath() string {
 	base := os.Getenv("LOCALAPPDATA")

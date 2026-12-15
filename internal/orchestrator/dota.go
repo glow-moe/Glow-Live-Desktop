@@ -22,29 +22,9 @@ type dotaPush struct {
 	Raw       json.RawMessage `json:"raw"`
 }
 
-// ensureDota installs the GSI cfg and starts the receiver, retrying every 5
-// minutes until Dota is installed (and the port is free).
+// ensureDota installs the GSI cfg and starts the receiver (ensureGSI).
 func (o *Orchestrator) ensureDota() *dota.Receiver {
-	o.mu.Lock()
-	r, tried := o.dotaRecv, o.dotaTriedAt
-	o.mu.Unlock()
-	if r != nil || time.Since(tried) < 5*time.Minute {
-		return r
-	}
-	o.mu.Lock()
-	o.dotaTriedAt = time.Now()
-	o.mu.Unlock()
-	token, err := dota.Install()
-	if err != nil || token == "" {
-		return nil
-	}
-	if r, err = dota.Listen(token); err != nil {
-		return nil
-	}
-	o.mu.Lock()
-	o.dotaRecv = r
-	o.mu.Unlock()
-	return r
+	return o.ensureGSI(&o.dotaRecv, &o.dotaTriedAt, dota.Install, dota.Listen)
 }
 
 // dotaLaunchHint is the status line while Dota runs without sending its game

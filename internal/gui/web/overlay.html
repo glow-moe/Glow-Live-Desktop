@@ -158,30 +158,10 @@
       if (all[i].isMe) { myKda = all[i].kda || myKda; myCs = all[i].cs || 0; break; }
     }
     var rank = lastRank;
-
-    if (show.mode === "minimal") {
-      var mBanner =
-        '<div style="position:relative;height:138px">' +
-          skinBanner(me, patch, acc) +
-          glowMark(11, 13, 15, acc, ovA) +
-          rankChip(rank, acc, ovA) +
-          '<div style="position:absolute;left:14px;right:14px;bottom:12px;display:flex;align-items:flex-end;gap:12px">' +
-            champPortrait(me, patch, acc) +
-            '<div style="flex:1;min-width:0">' +
-              '<div style="display:flex;align-items:baseline;gap:8px">' +
-                '<span style="font-family:' + MOCHIY + ';font-size:21px;line-height:1.05">' + esc(me.champName) + '</span>' +
-                '<span style="font-size:11px;color:#a99f8c">Lv ' + esc(me.level) + '</span>' +
-              '</div>' +
-              '<div style="margin-top:5px;font-family:' + OXANIUM + ';font-weight:800;font-size:18px">' + esc(myKda) + '</div>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-      return shell(mBanner, look.scale, acc, ovA, 384);
-    }
-
-    // Full card: skin banner + identity, then stats / spells+runes.
-    var banner =
-      '<div style="position:relative;height:138px">' +
+    // The banner both cards start with: the skin, the glow mark, the rank, the
+    // champion and level; stats is the line under the name.
+    function idBanner(stats) {
+      return '<div style="position:relative;height:138px">' +
         skinBanner(me, patch, acc) +
         glowMark(11, 13, 15, acc, ovA) +
         rankChip(rank, acc, ovA) +
@@ -192,14 +172,25 @@
               '<span style="font-family:' + MOCHIY + ';font-size:21px;line-height:1.05">' + esc(me.champName) + '</span>' +
               '<span style="font-size:11px;color:#a99f8c">Lv ' + esc(me.level) + '</span>' +
             '</div>' +
-            '<div style="margin-top:5px;display:flex;align-items:center;gap:12px;font-size:14px">' +
-              '<span style="font-family:' + OXANIUM + ';font-weight:800;font-size:16px">' + esc(myKda) + '</span>' +
-              '<span style="color:#a99f8c">' + esc(myCs) + ' CS</span>' +
-              '<span style="color:' + acc + ';font-weight:700">' + esc(Number(me.gold || 0).toLocaleString("en-US")) + ' g</span>' +
-            '</div>' +
+            stats +
           '</div>' +
         '</div>' +
       '</div>';
+    }
+
+    if (show.mode === "minimal") {
+      var mBanner = idBanner('<div style="margin-top:5px;font-family:' + OXANIUM + ';font-weight:800;font-size:18px">' + esc(myKda) + '</div>');
+      return shell(mBanner, look.scale, acc, ovA, 384);
+    }
+
+    // Full card: skin banner + identity, then stats / spells+runes.
+    var banner = idBanner(
+      '<div style="margin-top:5px;display:flex;align-items:center;gap:12px;font-size:14px">' +
+              '<span style="font-family:' + OXANIUM + ';font-weight:800;font-size:16px">' + esc(myKda) + '</span>' +
+              '<span style="color:#a99f8c">' + esc(myCs) + ' CS</span>' +
+              '<span style="color:' + acc + ';font-weight:700">' + esc(Number(me.gold || 0).toLocaleString("en-US")) + ' g</span>' +
+            '</div>'
+    );
 
     var body = "";
     var stats = me.stats || [];

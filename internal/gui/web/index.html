@@ -71,8 +71,6 @@
       @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0.06); } }
       .st-main { font-weight: 800; font-size: 13px; }
       .st-sub { font-size: 11px; color: #9a7fa8; margin-top: 1px; }
-      .split { display: flex; gap: 8px; margin-top: 12px; }
-      .split .btn { margin-top: 0; }
       .hide { display: none !important; }
       .gone { display: none !important; }
       .update {
@@ -83,25 +81,10 @@
       .update a { color: #b8620a; font-weight: 800; text-decoration: none; white-space: nowrap; }
       .update .acts { margin-left: auto; display: flex; gap: 10px; align-items: center; }
       .update .later { color: #a8875f; font-weight: 700; }
-      .foot { margin-top: 12px; text-align: center; font-size: 10px; color: #bda6c8; }
-      .foot a { color: #a24fc0; text-decoration: none; }
-      .acts2 { margin-top: 12px; display: flex; gap: 8px; }
-      .acts2 a {
-        flex: 1; text-align: center; padding: 8px 10px; border-radius: 12px;
-        background: #fff; border: 1px solid #ecd2f5; color: #8a3fb0;
-        font-size: 11.5px; font-weight: 800; text-decoration: none; line-height: 1.25;
-      }
-      .acts2 a:hover { background: #fbefff; border-color: #d9a6ef; }
-      .acts2 a.on { background: #fff4e5; border-color: #f2c98a; color: #8a5a12; }
       .iconbtn {
         width: 30px; height: 30px; flex: 0 0 auto; border-radius: 999px; cursor: pointer;
         font-size: 15px; font-weight: 800; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee;
       }
-      .sechead {
-        margin: 16px 0 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #b78ac9;
-      }
-      .opt { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
-      .opt input { accent-color: #b05cff; flex: 0 0 auto; }
       .note { margin-top: 10px; padding: 9px 11px; border-radius: 12px; background: #fff4e5; color: #8a5a12; font-size: 12px; line-height: 1.45; }
       .note a { color: #b8620a; font-weight: 800; text-decoration: none; }
       .code { margin-top: 12px; text-align: center; font-size: 12px; color: #6b5478; }
@@ -123,8 +106,6 @@
       .sw input:checked + span { background: linear-gradient(100deg, #ff66b3, #9b5cff); }
       .sw input:checked + span::after { transform: translateX(14px); }
       /* Clips */
-      .clipbar { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fdf3fa; border: 1px solid #f3d9ef; }
-      .clipbar .st-main { font-size: 12.5px; }
       .rec { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: #cbb6d6; }
       .rec.on { background: #f0457a; box-shadow: 0 0 0 4px rgba(240, 69, 122, 0.16); animation: pulse 1.4s infinite; }
       .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
@@ -294,14 +275,12 @@
       html.dark body { color: #e6dcef; background: #120d18; }
       html.dark .live, html.dark .ver, html.dark .btn.ghost, html.dark .iconbtn { color: #e0b3f5; background: #2a1d33; border-color: #3d2c48; }
       html.dark .card { background: #1c1524; border-color: #30243b; box-shadow: none; }
-      html.dark .muted, html.dark .sub, html.dark .st-sub, html.dark .csub, html.dark .ccard .cm, html.dark .srow small, html.dark .ssec p, html.dark .foot { color: #a493b2; }
+      html.dark .muted, html.dark .sub, html.dark .st-sub, html.dark .csub, html.dark .ccard .cm, html.dark .srow small, html.dark .ssec p { color: #a493b2; }
       html.dark .pfp { box-shadow: 0 0 0 2px #1c1524; }
-      html.dark .status, html.dark .clipbar, html.dark .cside { background: #241b2d; border-color: #33273f; }
-      html.dark .update, html.dark .note, html.dark .acts2 a.on { background: #2d2214; border-color: #5a4220; color: #ffd9a3; }
+      html.dark .status, html.dark .cside { background: #241b2d; border-color: #33273f; }
+      html.dark .update, html.dark .note { background: #2d2214; border-color: #5a4220; color: #ffd9a3; }
       html.dark .update a, html.dark .note a { color: #ffb25e; }
-      html.dark .acts2 a { background: #1c1524; border-color: #3a2c46; color: #e0b3f5; }
-      html.dark .acts2 a:hover { background: #2a1d33; border-color: #5a3f6b; }
-      html.dark .sechead, html.dark .ssec h2 { color: #c18fdc; }
+      html.dark .ssec h2 { color: #c18fdc; }
       html.dark .smodal .ssec h2, html.dark .srow b, html.dark .ccard .ct, html.dark .crec, html.dark .uname, html.dark .news h3, html.dark .code b { color: #f6eefb; }
       html.dark .code, html.dark .checks div, html.dark .news ul { color: #cdbfd9; }
       html.dark .grow .name { color: #e6dcef; }
@@ -316,7 +295,7 @@
       html.dark .cmodal-bg { background: rgba(0, 0, 0, 0.5); }
       html.dark .ccard .badge.up { background: #123a27; color: #7be3ab; }
       html.dark .ccard .badge.wait { background: #3d2e0d; color: #ffd27a; }
-      html.dark .slink, html.dark .foot a { color: #d59cf0; }
+      html.dark .slink { color: #d59cf0; }
       .wgrid { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
       .wlist { display: flex; flex-direction: column; gap: 4px; }
       .witem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; }
@@ -1196,7 +1175,11 @@
 
       const gameNames = { league: "League", tft: "TFT", cs2: "CS2", valorant: "VALORANT", fortnite: "Fortnite", dota2: "Dota 2", forza: "Forza", roblox: "Roblox", steam: "Steam", pc: "PC", splitcraft: "SplitCraft" };
       const mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB");
-      const clock = (sec) => Math.floor(sec / 60) + ":" + String(Math.round(sec % 60)).padStart(2, "0");
+      // "0:09": whole seconds, never rounded up (so 59.6 isn't "0:60").
+      const clock = (sec) => {
+        const s = Math.max(0, Math.floor(sec || 0));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      };
       // "2h ago", "yesterday", "Dec 12".
       function ago(ms) {
         const d = Date.now() - ms;
@@ -1324,10 +1307,6 @@
         full: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
         unfull: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>',
       };
-      const gvClock = (sec) => {
-        const s = Math.max(0, Math.floor(sec || 0));
-        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-      };
       function glowVideo(src) {
         const box = el("div", "gv");
         box.tabIndex = 0;
@@ -1378,7 +1357,7 @@
         const paint = () => {
           const d = dur(), f = d ? Math.min(v.currentTime / d, 1) : 0;
           fill.style.width = knob.style.left = f * 100 + "%";
-          time.innerHTML = gvClock(v.currentTime) + " <span>/ " + gvClock(d) + "</span>";
+          time.innerHTML = clock(v.currentTime) + " <span>/ " + clock(d) + "</span>";
           if (v.buffered.length && d) buf.style.width = Math.min(v.buffered.end(v.buffered.length - 1) / d, 1) * 100 + "%";
         };
         const loop = () => {
@@ -1457,7 +1436,7 @@
         bar.onpointermove = (e) => {
           const f = at(e);
           tip.style.left = f * 100 + "%";
-          tip.textContent = gvClock(f * dur());
+          tip.textContent = clock(f * dur());
           if (dragging) seek(f * dur());
         };
         bar.onpointerup = (e) => {

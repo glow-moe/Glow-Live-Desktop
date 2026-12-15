@@ -150,6 +150,12 @@ func (s *Server) prefsCall(method string, body any, out any) (int, error) {
 	s.mu.Lock()
 	base, tok := pair.BaseFrom(s.cfg.Endpoint), s.cfg.Token
 	s.mu.Unlock()
+	return siteCall(base+"/api/live/prefs", tok, 15*time.Second, method, body, out)
+}
+
+// siteCall sends one JSON request to a glow.moe endpoint with the account's
+// key and reads the JSON answer into out (nil: not read).
+func siteCall(url, tok string, timeout time.Duration, method string, body any, out any) (int, error) {
 	if tok == "" {
 		return 0, errors.New("not linked")
 	}
@@ -161,7 +167,7 @@ func (s *Server) prefsCall(method string, body any, out any) (int, error) {
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, base+"/api/live/prefs", rd)
+	req, err := http.NewRequest(method, url, rd)
 	if err != nil {
 		return 0, err
 	}
@@ -170,7 +176,7 @@ func (s *Server) prefsCall(method string, body any, out any) (int, error) {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := poster.Do(&http.Client{Timeout: 15 * time.Second}, req)
+	resp, err := poster.Do(&http.Client{Timeout: timeout}, req)
 	if err != nil {
 		return 0, err
 	}

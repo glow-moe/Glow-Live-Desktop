@@ -2,6 +2,7 @@ package cs2
 
 import (
 	"encoding/json"
+	"github.com/glow-moe/glow-collector/internal/gsi"
 	"strings"
 	"testing"
 )
@@ -21,8 +22,8 @@ func frame(playerID string) []byte {
 }
 
 func TestAcceptDropsIDsAndMarksSelf(t *testing.T) {
-	r := &Receiver{token: tok}
-	out, err := r.accept(frame("76561198000000001"))
+	r := gsi.New(tok, keepFrame)
+	out, err := r.Accept(frame("76561198000000001"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +47,8 @@ func TestAcceptDropsIDsAndMarksSelf(t *testing.T) {
 }
 
 func TestSpectatedPlayerIsNotSelf(t *testing.T) {
-	r := &Receiver{token: tok}
-	out, _ := r.accept(frame("76561198000000002"))
+	r := gsi.New(tok, keepFrame)
+	out, _ := r.Accept(frame("76561198000000002"))
 	sum := Summarize(out)
 	if sum.Self || sum.Side != "" || sum.Kills != 0 {
 		t.Errorf("teammate taken for self: %+v", sum)
@@ -55,8 +56,8 @@ func TestSpectatedPlayerIsNotSelf(t *testing.T) {
 }
 
 func TestBadToken(t *testing.T) {
-	r := &Receiver{token: "ffffffffffffffffffffffffffffffff"}
-	if _, err := r.accept(frame("1")); err == nil {
+	r := gsi.New("ffffffffffffffffffffffffffffffff", keepFrame)
+	if _, err := r.Accept(frame("1")); err == nil {
 		t.Error("accepted a frame with the wrong token")
 	}
 }

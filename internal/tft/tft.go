@@ -77,7 +77,6 @@ type State struct {
 }
 
 var (
-	tsRe    = regexp.MustCompile(`^\[(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2}):(\d{3})\]`)
 	lobbyRe = regexp.MustCompile(`Entering LobbyState\[ETFTLobbyState::([A-Za-z]+)\]`)
 	queueRe = regexp.MustCompile(`ActiveQueueId=\[(\d{1,5})\]`)
 	// "{DA_18_Varus" up to Set 18, "{DA_Neeko19}" / "{DA_RenataGlasc19}" from Set 19.
@@ -219,17 +218,7 @@ func (s *State) presence(packed []byte) {
 }
 
 // stamp is the line's own time (the log writes UTC), or zero.
-func stamp(line string) time.Time {
-	m := tsRe.FindStringSubmatch(line)
-	if m == nil {
-		return time.Time{}
-	}
-	n := make([]int, 7)
-	for i := range n {
-		n[i], _ = strconv.Atoi(m[i+1])
-	}
-	return time.Date(n[0], time.Month(n[1]), n[2], n[3], n[4], n[5], n[6]*int(time.Millisecond), time.UTC)
-}
+func stamp(line string) time.Time { return logtail.UnrealStamp(line) }
 
 func logPath() string {
 	base := os.Getenv("LOCALAPPDATA")

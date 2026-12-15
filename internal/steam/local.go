@@ -150,6 +150,12 @@ func cachedName(appID int) (string, bool) {
 }
 
 func readAppName(appID int) string {
+	return fromManifest(appID, "name", func(_, v string) (string, bool) { return v, true })
+}
+
+// fromManifest reads key from the game's appmanifest in each Steam library;
+// the first value pick takes (turned into its answer) wins, else "".
+func fromManifest(appID int, key string, pick func(root, val string) (string, bool)) string {
 	file := "appmanifest_" + strconv.Itoa(appID) + ".acf"
 	for _, root := range libraryRoots() {
 		b, err := os.ReadFile(filepath.Join(root, "steamapps", file))
@@ -158,8 +164,11 @@ func readAppName(appID int) string {
 		}
 		for _, line := range strings.Split(string(b), "\n") {
 			f := splitQuoted(strings.TrimSpace(line))
-			if len(f) >= 2 && strings.EqualFold(f[0], "name") {
-				return f[1]
+			if len(f) < 2 || !strings.EqualFold(f[0], key) {
+				continue
+			}
+			if v, ok := pick(root, f[1]); ok {
+				return v
 			}
 		}
 	}
@@ -197,21 +206,14 @@ func libraryRoots() []string {
 // InstallDir is where a Steam game is installed (from its appmanifest's
 // installdir), or "" when it isn't.
 func InstallDir(appID int) string {
-	file := "appmanifest_" + strconv.Itoa(appID) + ".acf"
-	for _, root := range libraryRoots() {
-		b, err := os.ReadFile(filepath.Join(root, "steamapps", file))
-		if err != nil {
-			continue
+	return fromManifest(appID, "installdir", func(root, v string) (string, bool) {
+		if v == "" || v == ".." || strings.ContainsAny(v, `/\`) {
+			return "", false
 		}
-		for _, line := range strings.Split(string(b), "\n") {
-			f := splitQuoted(strings.TrimSpace(line))
-			if len(f) >= 2 && strings.EqualFold(f[0], "installdir") && f[1] != "" && !strings.ContainsAny(f[1], `/\`) && f[1] != ".." {
-				dir := filepath.Join(root, "steamapps", "common", f[1])
-				if st, err := os.Stat(dir); err == nil && st.IsDir() {
-					return dir
-				}
-			}
+		dir := filepath.Join(root, "steamapps", "common", v)
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			return dir, true
 		}
-	}
-	return ""
+		return "", false
+	})
 }

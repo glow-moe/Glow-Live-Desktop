@@ -460,24 +460,37 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 		return Posted{}, err
 	}
 	progress("finishing", 100)
-	var done struct {
-		OK        bool   `json:"ok"`
-		Published bool   `json:"published"`
-		Review    bool   `json:"review"`
-		Link      string `json:"link"`
-		Expires   string `json:"expires"`
+	done, err := postDone(call, start.ID, "clip")
+	if err != nil {
+		return Posted{}, err
 	}
-	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil {
-		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
+	return Posted{ID: start.ID, Link: done.Link, Expires: done.expiresAt, At: time.Now().UnixMilli(), Auto: auto, Private: auto && !done.Published && !done.Review, Review: done.Review}, nil
+}
+
+// doneAnswer is glow.moe's answer once a post's files are up.
+type doneAnswer struct {
+	OK        bool   `json:"ok"`
+	Published bool   `json:"published"`
+	Review    bool   `json:"review"`
+	Link      string `json:"link"`
+	Expires   string `json:"expires"`
+	expiresAt int64  // Expires in ms, or 30 days from now when it didn't say
+}
+
+// postDone tells glow.moe a post's files are all up (what: "clip" or
+// "screenshot", for the error).
+func postDone(call SiteCall, id, what string) (doneAnswer, error) {
+	var done doneAnswer
+	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": id}, &done); err != nil {
+		return done, offlineErr{"glow.moe can't be reached right now"}
 	} else if status != http.StatusOK || !done.OK {
-		return Posted{}, errors.New("glow.moe didn't get the whole clip, try again")
+		return done, fmt.Errorf("glow.moe didn't get the whole %s, try again", what)
 	}
-	now := time.Now()
-	expires := now.Add(postKeep).UnixMilli()
+	done.expiresAt = time.Now().Add(postKeep).UnixMilli()
 	if t, err := time.Parse(time.RFC3339, done.Expires); err == nil {
-		expires = t.UnixMilli()
+		done.expiresAt = t.UnixMilli()
 	}
-	return Posted{ID: start.ID, Link: done.Link, Expires: expires, At: now.UnixMilli(), Auto: auto, Private: auto && !done.Published && !done.Review, Review: done.Review}, nil
+	return done, nil
 }
 
 // startError says why glow.moe turned the post down.

@@ -222,23 +222,11 @@ func postShot(dir, id string, meta clipMeta, call SiteCall, cut Cut, name string
 		return Posted{}, err
 	}
 	progress("finishing", 100)
-	var done struct {
-		OK      bool   `json:"ok"`
-		Review  bool   `json:"review"`
-		Link    string `json:"link"`
-		Expires string `json:"expires"`
+	done, err := postDone(call, start.ID, "screenshot")
+	if err != nil {
+		return Posted{}, err
 	}
-	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil {
-		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
-	} else if status != http.StatusOK || !done.OK {
-		return Posted{}, errors.New("glow.moe didn't get the whole screenshot, try again")
-	}
-	now := time.Now()
-	expires := now.Add(postKeep).UnixMilli()
-	if t, err := time.Parse(time.RFC3339, done.Expires); err == nil {
-		expires = t.UnixMilli()
-	}
-	return Posted{ID: start.ID, Link: done.Link, Expires: expires, At: now.UnixMilli(), Review: done.Review}, nil
+	return Posted{ID: start.ID, Link: done.Link, Expires: done.expiresAt, At: time.Now().UnixMilli(), Review: done.Review}, nil
 }
 
 // shotMaxSize is what glow.moe takes for one (lib/live/clips CLIP_MAX_SHOT).

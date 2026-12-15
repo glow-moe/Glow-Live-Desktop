@@ -9,6 +9,7 @@ import (
 
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
+	"github.com/glow-moe/glow-collector/internal/gsi"
 	"github.com/glow-moe/glow-collector/internal/proc"
 	"github.com/glow-moe/glow-collector/internal/steam"
 )
@@ -22,27 +23,32 @@ type cs2Push struct {
 	Raw       json.RawMessage `json:"raw"`
 }
 
-// ensureCS2 installs the GSI cfg and starts the receiver, retrying every 5
-// minutes until CS2 is installed (and the port is free).
+// ensureCS2 installs the GSI cfg and starts the receiver (ensureGSI).
 func (o *Orchestrator) ensureCS2() *cs2.Receiver {
+	return o.ensureGSI(&o.cs2Recv, &o.cs2TriedAt, cs2.Install, cs2.Listen)
+}
+
+// ensureGSI installs a game's GSI cfg and starts its receiver, retrying every
+// 5 minutes until the game is installed (and the port is free). CS2 and Dota.
+func (o *Orchestrator) ensureGSI(recv **gsi.Receiver, triedAt *time.Time, install func() (string, error), listen func(string) (*gsi.Receiver, error)) *gsi.Receiver {
 	o.mu.Lock()
-	r, tried := o.cs2Recv, o.cs2TriedAt
+	r, tried := *recv, *triedAt
 	o.mu.Unlock()
 	if r != nil || time.Since(tried) < 5*time.Minute {
 		return r
 	}
 	o.mu.Lock()
-	o.cs2TriedAt = time.Now()
+	*triedAt = time.Now()
 	o.mu.Unlock()
-	token, err := cs2.Install()
+	token, err := install()
 	if err != nil || token == "" {
 		return nil
 	}
-	if r, err = cs2.Listen(token); err != nil {
+	if r, err = listen(token); err != nil {
 		return nil
 	}
 	o.mu.Lock()
-	o.cs2Recv = r
+	*recv = r
 	o.mu.Unlock()
 	return r
 }
