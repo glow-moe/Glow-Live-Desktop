@@ -72,6 +72,9 @@ type Server struct {
 	// remote is glow.moe's side of this account's clips, read when the
 	// Clips panel is open (clips.go).
 	remote *clipRemote
+	// lastRows: which "What shows up" rows apply to the account, as glow.moe
+	// last said (for the window when it can't be reached).
+	lastRows map[string]bool
 	// The last tray notice was about clips (when), and the window should open
 	// Clips on its next look (the notice was clicked).
 	clipNoticeAt time.Time

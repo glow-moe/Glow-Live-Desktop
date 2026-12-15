@@ -264,6 +264,21 @@ type overlayShow struct {
 // fetchSettings reads the member's L!VE settings. err is poster.ErrUnlinked
 // when glow.moe turns the key down (401), so an app that isn't pushing (no
 // game open) still finds out its PC was unlinked.
+// withShows is s with the app's own "What shows up" copy over it: the keys
+// the app itself applies (name masking, the stream delay).
+func withShows(s liveSettings, shows map[string]any) liveSettings {
+	if b, ok := shows["hideEnemyNames"].(bool); ok {
+		s.HideEnemyNames = b
+	}
+	if b, ok := shows["hideMyName"].(bool); ok {
+		s.HideMyName = b
+	}
+	if f, ok := shows["delaySec"].(float64); ok && f >= 0 && f <= 600 {
+		s.DelaySec = int(f)
+	}
+	return s
+}
+
 // errSettingsSame: the settings haven't changed since the copy the app has
 // (the server answered 304 to its ETag).
 var errSettingsSame = errors.New("settings unchanged")
@@ -1417,6 +1432,8 @@ func (o *Orchestrator) tick() {
 			return
 		}
 	}
+	// What shows up is the app's own copy now (27.1): it wins over glow's.
+	settings = withShows(settings, cfg.Shows)
 	effDelay := settings.DelaySec
 	if effDelay == 0 {
 		effDelay = cfg.DelaySec // local fallback when the site delay is 0
@@ -1938,8 +1955,9 @@ func (o *Orchestrator) cacheOverlay(snap snapshot.Snapshot) {
 	snap.Blue = append([]snapshot.Player(nil), snap.Blue...)
 	snap.Red = append([]snapshot.Player(nil), snap.Red...)
 	o.mu.Lock()
-	hideMy, hideEnemy := o.settings.HideMyName, o.settings.HideEnemyNames
-	look := normalizeLook(o.settings)
+	ls := withShows(o.settings, o.cfg.Shows)
+	hideMy, hideEnemy := ls.HideMyName, ls.HideEnemyNames
+	look := normalizeLook(ls)
 	o.mu.Unlock()
 	snap.Mask(hideMy, hideEnemy)
 	b, err := json.Marshal(map[string]any{"live": snap.Live, "snapshot": snap, "look": look})

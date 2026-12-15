@@ -39,7 +39,8 @@ func cfgMap(c config.Config) map[string]any {
 	return m
 }
 
-// cloudPrefs is what of c goes to glow.moe.
+// cloudPrefs is what of c goes to glow.moe. showsAt goes with it: when "What
+// shows up" last changed on any PC, so another PC knows to take glow's copy.
 func cloudPrefs(c config.Config) map[string]any {
 	m := cfgMap(c)
 	out := map[string]any{}
@@ -48,7 +49,62 @@ func cloudPrefs(c config.Config) map[string]any {
 			out[k] = v
 		}
 	}
+	if c.ShowsAt > 1 {
+		out["showsAt"] = c.ShowsAt
+	}
 	return out
+}
+
+// takeShows brings "What shows up" in from glow.moe's copy (site) when this
+// PC has none yet (a new PC, the first 27.1 start) or another PC changed it
+// later (cloudAt, the account's showsAt). A change made here and not up yet
+// goes up instead.
+func (s *Server) takeShows(site map[string]any, cloudAt int64) {
+	s.mu.Lock()
+	if s.cfg.ShowsDirty {
+		s.mu.Unlock()
+		go s.pushShows()
+		return
+	}
+	if site == nil || (s.cfg.ShowsAt != 0 && cloudAt <= s.cfg.ShowsAt) {
+		s.mu.Unlock()
+		return
+	}
+	s.cfg.Shows = site
+	s.cfg.ShowsAt = cloudAt
+	if s.cfg.ShowsAt <= 0 {
+		s.cfg.ShowsAt = 1 // taken, older than any change made here
+	}
+	cfg := s.cfg
+	s.mu.Unlock()
+	_ = config.Save(cfg)
+	s.orch.SetConfig(cfg)
+}
+
+var showsMu sync.Mutex
+
+// pushShows sends this PC's "What shows up" to glow.moe (the cloud save,
+// which the site also shows visitors by), then the app settings with its
+// time. Offline: it stays marked and goes the next time glow answers.
+func (s *Server) pushShows() {
+	showsMu.Lock()
+	defer showsMu.Unlock()
+	s.mu.Lock()
+	shows, dirty, linked := s.cfg.Shows, s.cfg.ShowsDirty, s.cfg.Token != ""
+	s.mu.Unlock()
+	if !dirty || !linked || len(shows) == 0 {
+		return
+	}
+	status, err := s.prefsCall(http.MethodPost, map[string]any{"settings": shows}, nil)
+	if err != nil || status != http.StatusOK {
+		return
+	}
+	s.mu.Lock()
+	s.cfg.ShowsDirty = false
+	cfg := s.cfg
+	s.mu.Unlock()
+	_ = config.Save(cfg)
+	s.pushPrefs() // the time it changed, for the other PCs
 }
 
 // withCloud is c with the account's settings in (a key glow.moe doesn't have
@@ -162,6 +218,18 @@ func (s *Server) pullPrefs() (*prefsAnswer, error) {
 	} else {
 		s.useCloud(a.App)
 	}
+	var cloudAt int64
+	if a.App != nil {
+		if f, ok := a.App.Prefs["showsAt"].(float64); ok {
+			cloudAt = int64(f)
+		}
+	}
+	s.takeShows(a.Settings, cloudAt)
+	s.mu.Lock()
+	if a.Rows != nil {
+		s.lastRows = a.Rows
+	}
+	s.mu.Unlock()
 	return &a, nil
 }
 
@@ -212,12 +280,26 @@ func (s *Server) pushPrefsSoon() {
 // there and here (the PC's own too, the link and Start with Windows aside).
 func (s *Server) hPrefs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
+		// The window shows this PC's own copy (27.1); glow.moe gives the rows
+		// that apply to the account and the webhook, and the copy when this
+		// PC has none yet.
 		a, err := s.pullPrefs()
-		if err != nil {
-			writeJSON(w, map[string]any{"ok": false, "err": err.Error()})
+		s.mu.Lock()
+		shows, rows := copyShows(s.cfg.Shows), s.lastRows
+		s.mu.Unlock()
+		if shows == nil {
+			msg := "glow.moe can't be reached right now"
+			if err != nil {
+				msg = err.Error()
+			}
+			writeJSON(w, map[string]any{"ok": false, "err": msg})
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "settings": a.Settings, "rows": a.Rows, "webhook": a.Webhook})
+		out := map[string]any{"ok": true, "settings": shows, "rows": rows, "offline": err != nil}
+		if a != nil {
+			out["webhook"] = a.Webhook
+		}
+		writeJSON(w, out)
 		return
 	}
 	var body struct {
@@ -243,20 +325,44 @@ func (s *Server) hPrefs(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		s.cfg.ClipsDir, s.cfg.ClipsOut, s.cfg.ClipsMic = "", "", ""
+		// What shows up back to glow's defaults here too, with a new time so
+		// every other PC takes them.
+		s.cfg.Shows, s.cfg.ShowsAt, s.cfg.ShowsDirty = copyShows(out.Settings), time.Now().UnixMilli(), false
 		s.mu.Unlock()
 		if out.App != nil {
 			s.useCloud(out.App)
 		}
+		s.mu.Lock()
+		cfg := s.cfg
+		s.mu.Unlock()
+		_ = config.Save(cfg)
+		s.orch.SetConfig(cfg)
+		go s.pushPrefs()
 		writeJSON(w, map[string]any{"ok": true, "settings": out.Settings})
 		return
 	}
-	var out map[string]any
-	status, err := s.prefsCall(http.MethodPost, map[string]any{"settings": body.Settings}, &out)
-	if err != nil || status != http.StatusOK {
-		writeJSON(w, map[string]any{"ok": false, "err": "glow.moe can't be reached right now"})
+	// A change: here first (it works offline), then up to glow.moe.
+	if len(body.Settings) == 0 {
+		writeJSON(w, map[string]any{"ok": false, "err": "nothing to change"})
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "settings": out["settings"]})
+	s.mu.Lock()
+	shows := copyShows(s.cfg.Shows)
+	if shows == nil {
+		shows = map[string]any{}
+	}
+	for k, v := range body.Settings {
+		if showKeys[k] {
+			shows[k] = v
+		}
+	}
+	s.cfg.Shows, s.cfg.ShowsAt, s.cfg.ShowsDirty = shows, time.Now().UnixMilli(), true
+	cfg := s.cfg
+	s.mu.Unlock()
+	_ = config.Save(cfg)
+	s.orch.SetConfig(cfg)
+	go s.pushShows()
+	writeJSON(w, map[string]any{"ok": true, "settings": copyShows(shows)})
 }
 
 // webhookState is the member's Discord webhook as glow.moe shows it.
@@ -298,4 +404,25 @@ func (s *Server) hWebhook(w http.ResponseWriter, url *string, test bool) {
 	default:
 		writeJSON(w, map[string]any{"ok": true, "webhook": out.Webhook})
 	}
+}
+
+// showKeys are the "What shows up" settings (glow.moe's SITE_KEYS in
+// /api/live/prefs): only these are kept in Config.Shows.
+var showKeys = map[string]bool{
+	"hideEnemyNames": true, "hideMyName": true, "hideMyStats": true, "delaySec": true,
+	"gamesOnProfile": true, "showOnLiveTab": true, "activityFeed": true,
+	"robloxPresence": true, "steamPresence": true, "psnPresence": true, "psnPage": true,
+	"xboxPresence": true, "xboxPage": true, "discordPresence": true,
+	"animeOnProfile": true, "animeWidget": true, "mangaOnProfile": true, "musicOnProfile": true,
+}
+
+func copyShows(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
