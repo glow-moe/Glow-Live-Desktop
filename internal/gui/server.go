@@ -812,7 +812,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsConsent != nil {
 			s.cfg.ClipsConsent = *body.ClipsConsent
 		}
-		if body.ClipsMaxGB != nil && *body.ClipsMaxGB >= 1 && *body.ClipsMaxGB <= 500 {
+		if body.ClipsMaxGB != nil && *body.ClipsMaxGB >= 1 && *body.ClipsMaxGB <= 2000 {
 			s.cfg.ClipsMaxGB = *body.ClipsMaxGB
 		}
 		if body.ClipsSound != nil {

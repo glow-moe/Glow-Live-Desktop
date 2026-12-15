@@ -248,6 +248,9 @@
       .ctoast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); z-index: 90; padding: 10px 16px; border-radius: 999px; background: #2a1736; color: #fff; font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: 0.2s; }
       .ctoast.on { opacity: 1; transform: translate(-50%, 0); }
       .sel.dev { max-width: 280px; text-overflow: ellipsis; }
+      .gbin { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #6a4c78; flex: 0 0 auto; }
+      .gbin .sel { margin-left: 0; width: 64px; text-align: right; }
+      html.dark .gbin { color: #e6dcef; }
       .keybtn { margin-top: 0 !important; width: auto !important; flex: 0 0 auto; padding: 7px 14px !important; font-family: ui-monospace, Consolas, monospace; }
       .keybtn.wait { background: linear-gradient(100deg, #ff66b3, #9b5cff) !important; color: #fff !important; }
       html.dark .cmenu { background: #241b2d; border-color: #3d2c48; }
@@ -517,7 +520,7 @@
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
               <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first)<br /><span id="clips-used"></span></small></span>
-                <select class="sel" id="clips-maxgb"><option value="5">5 GB</option><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option></select></div>
+                <span class="gbin"><input class="sel" id="clips-maxgb" type="number" min="1" max="2000" step="1" inputmode="numeric" /> GB</span></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
               <div class="srow"><span class="st"><b>Quality</b><small>Lower is lighter on your PC and takes less space. A PC without a graphics card records 720p, 30 FPS.</small></span>
@@ -1044,7 +1047,15 @@
         }
       }
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
-      $("clips-maxgb").onchange = () => api("config", { clipsMaxGB: Number($("clips-maxgb").value) });
+      // Any size the member wants, 1 to 2000 GB.
+      $("clips-maxgb").onchange = async () => {
+        const n = Math.round(Number($("clips-maxgb").value));
+        const want = Number.isFinite(n) ? Math.min(2000, Math.max(1, n)) : 10;
+        const c = await api("config", { clipsMaxGB: want });
+        $("clips-maxgb").value = String((c && c.clipsMaxGB) || want);
+        loadClips(true);
+      };
+      $("clips-maxgb").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
       $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
       $("clips-toast").onchange = () => api("config", { clipsToast: $("clips-toast").checked });
       $("clips-shots").onchange = () => api("config", { clipsShots: $("clips-shots").checked }).then(() => loadClips());
