@@ -667,8 +667,10 @@ func (s *Server) hStatus(w http.ResponseWriter, _ *http.Request) {
 		"status":    s.orch.Status(),
 		"league":    orchestrator.LeagueSupported(),
 		// The clips button shows once glow.moe offers clips to this account.
-		"clips":  s.orch.ClipsAllowed() && clips.Supported(),
-		"update": map[string]any{"version": s.updateVer, "url": update.ReleasesPage},
+		"clips": s.orch.ClipsAllowed() && clips.Supported(),
+		// Each part of clips glow.moe opened (GG, webhook, screenshots).
+		"clipsParts": clipsParts(s.orch),
+		"update":     map[string]any{"version": s.updateVer, "url": update.ReleasesPage},
 		// A clips notice was clicked: the window opens Clips (once).
 		"openClips": s.openClips,
 	}
@@ -713,6 +715,8 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsConsent       *bool   `json:"clipsConsent"`
 			ClipsMaxGB         *int    `json:"clipsMaxGB"`
 			ClipsSound         *bool   `json:"clipsSound"`
+			ClipsShots         *bool   `json:"clipsShots"`
+			ClipsShotKey       *string `json:"clipsShotKey"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -804,6 +808,14 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsSound != nil {
 			s.cfg.ClipsSound = *body.ClipsSound
 		}
+		if body.ClipsShots != nil {
+			s.cfg.ClipsShots = *body.ClipsShots
+		}
+		if body.ClipsShotKey != nil {
+			if _, _, name, ok := clips.ParseKey(*body.ClipsShotKey); ok {
+				s.cfg.ClipsShotKey = name
+			}
+		}
 		if body.ClipsKeySec != nil && *body.ClipsKeySec >= 5 && *body.ClipsKeySec <= 60 {
 			s.cfg.ClipsKeySec = *body.ClipsKeySec
 		}
@@ -853,6 +865,8 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsConsent":       s.cfg.ClipsConsent,
 		"clipsMaxGB":         s.cfg.ClipsMaxGB,
 		"clipsSound":         s.cfg.ClipsSound,
+		"clipsShots":         s.cfg.ClipsShots,
+		"clipsShotKey":       s.cfg.ClipsShotKey,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}

@@ -28,7 +28,7 @@ import (
 var syncKeys = []string{
 	"animePresence", "readingPresence", "musicPresence", "robloxPresence", "steamPresence", "splitcraftPresence",
 	"startHidden", "hideOnGame", "autoUpdate", "theme",
-	"clipsOn", "clipsBefore", "clipsAfter", "clipsAudio", "clipsHotkey", "clipsKey", "clipsKeySec", "clipsAutoPost", "clipsAutoPerDay", "clipsSound",
+	"clipsOn", "clipsBefore", "clipsAfter", "clipsAudio", "clipsHotkey", "clipsKey", "clipsKeySec", "clipsAutoPost", "clipsAutoPerDay", "clipsSound", "clipsShots", "clipsShotKey",
 	"hiddenGames",
 }
 
@@ -81,6 +81,9 @@ type cloudApp struct {
 }
 
 type prefsAnswer struct {
+	// Webhook: the member's Discord webhook for their plays, as glow.moe
+	// shows it (set, its last 4 characters; never the address).
+	Webhook  *webhookState   `json:"webhook"`
 	Settings map[string]any  `json:"settings"`
 	Rows     map[string]bool `json:"rows"`
 	App      *cloudApp       `json:"app"`
@@ -214,14 +217,20 @@ func (s *Server) hPrefs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"ok": false, "err": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "settings": a.Settings, "rows": a.Rows})
+		writeJSON(w, map[string]any{"ok": true, "settings": a.Settings, "rows": a.Rows, "webhook": a.Webhook})
 		return
 	}
 	var body struct {
-		Settings map[string]any `json:"settings"`
-		Reset    bool           `json:"reset"`
+		Settings    map[string]any `json:"settings"`
+		Reset       bool           `json:"reset"`
+		Webhook     *string        `json:"webhook"`
+		WebhookTest bool           `json:"webhookTest"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
+	if body.Webhook != nil || body.WebhookTest {
+		s.hWebhook(w, body.Webhook, body.WebhookTest)
+		return
+	}
 	if body.Reset {
 		var out struct {
 			App      *cloudApp      `json:"app"`
@@ -248,4 +257,45 @@ func (s *Server) hPrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "settings": out["settings"]})
+}
+
+// webhookState is the member's Discord webhook as glow.moe shows it.
+type webhookState struct {
+	On   bool    `json:"on"` // the switch is open for the account
+	Set  bool    `json:"set"`
+	Ends *string `json:"ends"`
+}
+
+// hWebhook saves (or with "" clears) the Discord webhook on glow.moe, or
+// sends it a test line. The address goes to glow.moe and nowhere else; the
+// app keeps no copy of it.
+func (s *Server) hWebhook(w http.ResponseWriter, url *string, test bool) {
+	var out struct {
+		OK      bool          `json:"ok"`
+		Error   string        `json:"error"`
+		Test    string        `json:"test"`
+		Webhook *webhookState `json:"webhook"`
+	}
+	body := map[string]any{"webhookTest": true}
+	if !test {
+		body = map[string]any{"webhook": *url}
+	}
+	status, err := s.prefsCall(http.MethodPost, body, &out)
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "err": "glow.moe can't be reached right now"})
+		return
+	}
+	switch {
+	case out.Error == "not-discord":
+		writeJSON(w, map[string]any{"ok": false, "err": "That isn't a Discord webhook link. In Discord: Server Settings > Integrations > Webhooks > Copy Webhook URL."})
+	case out.Error == "off" || status == http.StatusForbidden:
+		writeJSON(w, map[string]any{"ok": false, "err": "This isn't open on your account yet."})
+	case status != http.StatusOK || !out.OK:
+		writeJSON(w, map[string]any{"ok": false, "err": "That didn't work, try again."})
+	case test:
+		msg := map[string]string{"sent": "", "none": "Save a webhook first.", "failed": "Discord didn't take it. Check the link is still there.", "slow": "That's a lot of tests. Try again in a few minutes."}[out.Test]
+		writeJSON(w, map[string]any{"ok": out.Test == "sent", "err": msg})
+	default:
+		writeJSON(w, map[string]any{"ok": true, "webhook": out.Webhook})
+	}
 }

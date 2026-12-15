@@ -56,6 +56,17 @@ func wavTones(rate int, ms int, vol float64, tones ...float64) []byte {
 	return append(h, data...)
 }
 
+// shotSound: one short higher blip for a screenshot.
+func shotSound() {
+	shotOnce.Do(func() { shotWAV = wavTones(44100, 45, 0.2, 2093) })
+	_, _, _ = procPlaySound.Call(uintptr(unsafe.Pointer(&shotWAV[0])), 0, sndMemory|sndAsync|sndNoDefault)
+}
+
+var (
+	shotOnce sync.Once
+	shotWAV  []byte
+)
+
 func clickSound() {
 	clickOnce.Do(func() { clickWAV = wavTones(44100, 70, 0.22, 1175, 1568) })
 	_, _, _ = procPlaySound.Call(uintptr(unsafe.Pointer(&clickWAV[0])), 0, sndMemory|sndAsync|sndNoDefault)

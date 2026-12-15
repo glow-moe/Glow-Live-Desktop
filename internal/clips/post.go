@@ -168,7 +168,14 @@ func (m *Manager) Post(id string, call SiteCall, cut Cut) bool {
 		return false
 	}
 	go func() {
-		posted, err := postClip(dir, id, meta, call, false, cut, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
+		progress := func(stage string, pct int) { m.setPost(id, stage, pct) }
+		var posted Posted
+		var err error
+		if meta.Kind == "shot" {
+			posted, err = postShot(dir, id, meta, call, m.nameNow(), progress)
+		} else {
+			posted, err = postClip(dir, id, meta, call, false, cut, m.nameNow(), progress)
+		}
 		m.endPost(dir, id, meta, posted, err)
 	}()
 	return true
@@ -483,13 +490,18 @@ func filterPath(p string) string {
 
 // markFilter is the filtergraph: the picture made 720p, the logo bottom right
 // and the member's address under it.
-func markFilter(m mark, font string) string {
-	f := fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:60[wm]", postHeight)
+func markFilter(m mark, font string) string { return markFilterAt(m, font, postHeight) }
+
+// markFilterAt is the same at height h (a screenshot is 1080): the logo, the
+// gaps and the address grow with it from their 720p sizes.
+func markFilterAt(m mark, font string, h int) string {
+	px := func(v int) int { return (v*h + postHeight/2) / postHeight }
+	f := fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:%d[wm]", h, px(60))
 	if m.name == "" || font == "" {
-		return f + ";[v][wm]overlay=x=W-w-24:y=H-h-24[out]"
+		return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[out]", px(24), px(24))
 	}
-	return f + ";[v][wm]overlay=x=W-w-24:y=H-h-48[o];" +
-		fmt.Sprintf("[o]drawtext=fontfile='%s':text='glow.moe/%s':fontsize=19:fontcolor=white:shadowcolor=black@0.6:shadowx=0:shadowy=2:x=w-tw-26:y=h-th-20[out]", filterPath(font), m.name)
+	return f + fmt.Sprintf(";[v][wm]overlay=x=W-w-%d:y=H-h-%d[o];", px(24), px(48)) +
+		fmt.Sprintf("[o]drawtext=fontfile='%s':text='glow.moe/%s':fontsize=%d:fontcolor=white:shadowcolor=black@0.6:shadowx=0:shadowy=%d:x=w-tw-%d:y=h-th-%d[out]", filterPath(font), m.name, px(19), px(2), px(26), px(20))
 }
 
 // make720 writes a 720p copy (never bigger than the clip itself) of from..to,
@@ -538,10 +550,6 @@ func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 // ShareCopy is the clip as it leaves this PC (720p, with the logo) for Copy
 // video: made once, kept a day in %TEMP%\glow-share.
 func (m *Manager) ShareCopy(id string) (string, error) {
-	src, ok := m.Path(id, "mp4")
-	if !ok {
-		return "", errors.New("that clip isn't here")
-	}
 	ff := FindFFmpeg()
 	if ff == "" {
 		return "", errors.New("ffmpeg isn't on this PC")
@@ -549,6 +557,22 @@ func (m *Manager) ShareCopy(id string) (string, error) {
 	dir := shareDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
+	}
+	// A screenshot: the picture with the logo and the address.
+	if meta, ok := readMeta(m.LibraryDir(), id); ok && meta.Kind == "shot" {
+		src, ok := m.Path(id, "jpg")
+		if !ok {
+			return "", errors.New("that screenshot isn't here")
+		}
+		out := filepath.Join(dir, id+".jpg")
+		if err := markShot(ff, src, out, mark{logo: logoFile(), name: m.nameNow()}); err != nil {
+			return "", err
+		}
+		return out, nil
+	}
+	src, ok := m.Path(id, "mp4")
+	if !ok {
+		return "", errors.New("that clip isn't here")
 	}
 	// Yesterday's copies go.
 	if ents, err := os.ReadDir(dir); err == nil {

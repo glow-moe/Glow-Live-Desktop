@@ -59,6 +59,10 @@ type Settings struct {
 	// Sound: a short sound when a clip is saved.
 	MaxGB int
 	Sound bool
+	// Shots: the screenshot key works (glow.moe opened screenshots for the
+	// account and the member wants it); ShotKey is that key (F9).
+	Shots   bool
+	ShotKey string
 }
 
 // AudioDevice is a sound output or a mic, for the window's pickers.
@@ -76,7 +80,8 @@ type soundPick struct {
 
 // Clip is one saved clip, as the app lists it.
 type Clip struct {
-	ID      string  `json:"id"` // file name without the extension
+	ID      string  `json:"id"`             // file name without the extension
+	Kind    string  `json:"kind,omitempty"` // "shot": a screenshot (.jpg alone)
 	Title   string  `json:"title"`
 	Game    string  `json:"game"`
 	At      int64   `json:"at"` // when the moment happened, unix ms
@@ -101,7 +106,8 @@ type State struct {
 	Encoder   string `json:"encoder"`
 	Audio     bool   `json:"audio"` // game sound is in the buffer
 	Saving    bool   `json:"saving"`
-	Hotkey    string `json:"hotkey"` // "" when the key couldn't be taken
+	Hotkey    string `json:"hotkey"`  // "" when the key couldn't be taken
+	ShotKey   string `json:"shotKey"` // the screenshot key, "" when off or not taken
 	Err       string `json:"err"`
 	Dir       string `json:"dir"`
 	Before    int    `json:"before"`
@@ -150,6 +156,10 @@ type Manager struct {
 	lastErr   string
 	hotkey    string
 	hotkeyOff func()
+	shotKey   string
+	shotOff   func()
+	shooting  bool // a screenshot is being saved (shot.go)
+	shotsOpen bool // glow.moe opened screenshots for the account (AllowShots)
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
 	cost      costSample            // the last CPU reading, for the next one's difference
@@ -175,6 +185,17 @@ func (m *Manager) OnSaved(fn func(Clip)) {
 	m.mu.Lock()
 	m.onSaved = fn
 	m.mu.Unlock()
+}
+
+// AllowShots is glow.moe's switch for screenshots on this account.
+func (m *Manager) AllowShots(on bool) {
+	m.mu.Lock()
+	same := m.shotsOpen == on
+	m.shotsOpen = on
+	m.mu.Unlock()
+	if !same {
+		m.apply()
+	}
 }
 
 // Allow is glow.moe's switch for this account (owner only while it's new).
@@ -204,6 +225,13 @@ func (m *Manager) SetSettings(s Settings) {
 	} else {
 		s.Key = DefaultKey
 	}
+	if _, _, name, ok := ParseKey(s.ShotKey); ok && name != s.Key {
+		s.ShotKey = name
+	} else if s.Key != DefaultShotKey {
+		s.ShotKey = DefaultShotKey
+	} else {
+		s.ShotKey = "F10" // the clip key took F9
+	}
 	if s.KeySec < 5 || s.KeySec > 60 {
 		s.KeySec = 15
 	}
@@ -221,6 +249,10 @@ func (m *Manager) SetSettings(s Settings) {
 	if m.hotkeyOff != nil && m.set.Key != s.Key {
 		m.hotkeyOff()
 		m.hotkeyOff, m.hotkey = nil, ""
+	}
+	if m.shotOff != nil && m.set.ShotKey != s.ShotKey {
+		m.shotOff()
+		m.shotOff, m.shotKey = nil, ""
 	}
 	// Sound changes need a new buffer; it starts again on the next apply.
 	if m.rec != nil && (m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic) && m.pending == nil && !m.saving {
@@ -384,6 +416,7 @@ func (m *Manager) apply() {
 	defer m.mu.Unlock()
 	want := m.allowed && m.set.On && Supported()
 	m.applyHotkeyLocked(want && m.set.Hotkey)
+	m.applyShotKeyLocked(want && m.set.Shots && m.shotsOpen)
 	if !want {
 		m.stopLocked()
 		return
@@ -470,6 +503,28 @@ func (m *Manager) stopLocked() {
 	applog.Printf("clips: buffer off")
 }
 
+// applyShotKeyLocked takes or lets go of the screenshot key.
+func (m *Manager) applyShotKeyLocked(want bool) {
+	if want && m.shotOff == nil {
+		key := m.set.ShotKey
+		if key == "" {
+			key = DefaultShotKey
+		}
+		off, name, err := registerHotkey(key, func() { m.Shot() })
+		if err != nil {
+			m.shotKey = ""
+			m.shotOff = func() {}
+			applog.Printf("clips: screenshot key not taken: %v", err)
+			return
+		}
+		m.shotKey, m.shotOff = name, off
+	}
+	if !want && m.shotOff != nil {
+		m.shotOff()
+		m.shotOff, m.shotKey = nil, ""
+	}
+}
+
 func (m *Manager) applyHotkeyLocked(want bool) {
 	if want && m.hotkeyOff == nil {
 		off, name, err := registerHotkey(m.set.Key, func() { m.SaveNow() })
@@ -495,6 +550,10 @@ func (m *Manager) Close() {
 		m.hotkeyOff()
 		m.hotkeyOff = nil
 	}
+	if m.shotOff != nil {
+		m.shotOff()
+		m.shotOff = nil
+	}
 	if m.rec != nil {
 		m.rec.stop()
 		// The app is going away: take the buffer with it now, not later.
@@ -514,7 +573,7 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	s := State{
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
-		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, Err: m.lastErr,
+		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
 		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After,
 	}
 	s.FFmpeg = s.Supported && FindFFmpeg() != ""
@@ -686,6 +745,8 @@ func pickSegments(files []segFile, from, to time.Time) (picked []segFile, start 
 }
 
 type clipMeta struct {
+	// Kind "shot": a screenshot, <id>.jpg alone (shot.go); "" a clip.
+	Kind    string  `json:"kind,omitempty"`
 	Title   string  `json:"title"`
 	Game    string  `json:"game"`
 	At      int64   `json:"at"`
@@ -782,7 +843,9 @@ func clipID(p pendingSave, dir string) string {
 	}
 	id := name
 	for i := 2; ; i++ {
-		if _, err := os.Stat(filepath.Join(dir, id+".mp4")); os.IsNotExist(err) {
+		_, v := os.Stat(filepath.Join(dir, id+".mp4"))
+		_, j := os.Stat(filepath.Join(dir, id+".json"))
+		if os.IsNotExist(v) && os.IsNotExist(j) {
 			return id
 		}
 		id = fmt.Sprintf("%s (%d)", name, i)
@@ -837,10 +900,6 @@ func list(dir string) []Clip {
 			continue
 		}
 		id := strings.TrimSuffix(name, ".json")
-		st, err := os.Stat(filepath.Join(dir, id+".mp4"))
-		if err != nil {
-			continue
-		}
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			continue
@@ -849,11 +908,19 @@ func list(dir string) []Clip {
 		if json.Unmarshal(b, &meta) != nil {
 			continue
 		}
+		file := id + ".mp4"
+		if meta.Kind == "shot" {
+			file = id + ".jpg"
+		}
+		st, err := os.Stat(filepath.Join(dir, file))
+		if err != nil {
+			continue
+		}
 		posted := meta.Posted
 		if posted != nil && posted.Expires <= time.Now().UnixMilli() {
 			posted = nil // its 30 days on glow.moe are over
 		}
-		out = append(out, Clip{ID: id, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Posted: posted})
+		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Posted: posted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out

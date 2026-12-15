@@ -91,6 +91,10 @@ type Config struct {
 	ClipsMaxGB int `json:"clipsMaxGB,omitempty"`
 	// ClipsSound: a short sound when a clip is saved.
 	ClipsSound bool `json:"clipsSound"`
+	// ClipsShots: the screenshot key works (once glow.moe opens screenshots
+	// for the account); ClipsShotKey is that key.
+	ClipsShots   bool   `json:"clipsShots"`
+	ClipsShotKey string `json:"clipsShotKey,omitempty"`
 	// Theme is the window's look: "" (light, the default), "dark", or
 	// "system" to match Windows.
 	Theme string `json:"theme,omitempty"`
@@ -139,6 +143,8 @@ func Default() Config {
 		ClipsKeySec:        15,
 		ClipsMaxGB:         10,
 		ClipsSound:         true,
+		ClipsShots:         true,
+		ClipsShotKey:       "F9",
 	}
 }
 

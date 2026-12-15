@@ -48,12 +48,16 @@ type kbdLLHook struct {
 	extra                 uintptr
 }
 
-// The key the hook listens for. One hook at a time (one clip key).
-var hook struct {
-	mu   sync.Mutex
-	vk   uint32
+// The keys the hooks listen for (the clip key, the screenshot key), each
+// with its own hook thread; a held key counts once.
+type hookKey struct {
 	fn   func()
 	down bool
+}
+
+var hook struct {
+	mu   sync.Mutex
+	keys map[uint32]*hookKey
 }
 
 // hookProc sees every key on its way and always passes it on.
@@ -62,15 +66,15 @@ var hookProc = windows.NewCallback(func(code int, wparam, lparam uintptr) uintpt
 		var k kbdLLHook
 		procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&k)), lparam, unsafe.Sizeof(k))
 		hook.mu.Lock()
-		if k.vk == hook.vk && hook.fn != nil {
+		if hk := hook.keys[k.vk]; hk != nil && hk.fn != nil {
 			switch wparam {
 			case wmKeyDown, wmSysKeyDown:
-				if !hook.down {
-					hook.down = true
-					go hook.fn()
+				if !hk.down {
+					hk.down = true
+					go hk.fn()
 				}
 			case wmKeyUp, wmSysKeyUp:
-				hook.down = false
+				hk.down = false
 			}
 		}
 		hook.mu.Unlock()
@@ -91,19 +95,34 @@ func listenKey(vk uint32, name string, fn func()) (func(), string, error) {
 		defer runtime.UnlockOSThread()
 		tid, _, _ := procGetCurrentThreadId.Call()
 		hook.mu.Lock()
-		hook.vk, hook.fn, hook.down = vk, fn, false
+		if hook.keys == nil {
+			hook.keys = map[uint32]*hookKey{}
+		}
+		if hook.keys[vk] != nil {
+			hook.mu.Unlock()
+			ch <- started{err: fmt.Errorf("%s is already the other key", name)}
+			return
+		}
+		mine := &hookKey{fn: fn}
+		hook.keys[vk] = mine
 		hook.mu.Unlock()
+		drop := func() {
+			hook.mu.Lock()
+			if hook.keys[vk] == mine {
+				delete(hook.keys, vk)
+			}
+			hook.mu.Unlock()
+		}
 		mod, _, _ := procGetModuleHandleW.Call(0)
 		h, _, e := procSetWindowsHookExW.Call(whKeyboardLL, hookProc, mod, 0)
 		if h == 0 {
+			drop()
 			ch <- started{err: fmt.Errorf("%s couldn't be listened for (%v)", name, e)}
 			return
 		}
 		defer func() {
 			procUnhookWindowsHookEx.Call(h)
-			hook.mu.Lock()
-			hook.fn = nil
-			hook.mu.Unlock()
+			drop()
 		}()
 		ch <- started{tid: tid}
 		var m winMsg

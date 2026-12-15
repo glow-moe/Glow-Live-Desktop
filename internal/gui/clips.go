@@ -31,13 +31,15 @@ func clipSettings(c config.Config) clips.Settings {
 	// first-run Clips card (ClipsConsent).
 	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
 		AutoPost: c.ClipsAutoPost && c.ClipsConsent, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
-		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound}
+		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey}
 }
 
 func (s *Server) wireClips() {
 	s.clips = clips.New()
 	s.clips.SetSettings(clipSettings(s.cfg))
 	s.orch.OnStatus(func(st orchestrator.Status) {
+		_, _, shots := s.orch.ClipsParts()
+		s.clips.AllowShots(shots)
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.InGame && !st.Hidden)
 	})
 	s.orch.OnMoment(s.clips.Moment)
@@ -115,6 +117,12 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 			// A clip on glow, by its id there (it may be gone from this PC).
 			ok = s.glowClip(body.Action, body.GlowID)
 			s.dropQuota()
+		case "glow-pin", "glow-unpin":
+			// Pin one to the profile (kept past the 30 days), or unpin it.
+			msg := s.glowPin(body.GlowID, body.Action == "glow-pin")
+			s.dropQuota()
+			writeJSON(w, map[string]any{"ok": msg == "", "err": msg})
+			return
 		case "plays":
 			if r := s.clipRemoteNow(true); r != nil && r.Plays != "" {
 				s.mu.Lock()
@@ -240,8 +248,16 @@ func (s *Server) clipSite() clips.SiteCall {
 type clipRemote struct {
 	Quota *clips.Quota `json:"quota"`
 	Plays string       `json:"plays"`
+	// Pins: how many are pinned to the profile, of how many the account gets.
+	Pins *struct {
+		Used  int `json:"used"`
+		Limit int `json:"limit"`
+	} `json:"pins"`
 	Clips []struct {
 		ID        string `json:"id"`
+		Kind      string `json:"kind"` // "shot": a screenshot
+		Views     int    `json:"views"`
+		Pinned    bool   `json:"pinned"`
 		Game      string `json:"game"`
 		Title     string `json:"title"`
 		Seconds   int    `json:"seconds"`
@@ -302,6 +318,33 @@ func (s *Server) glowClip(action, id string) bool {
 	return true
 }
 
+// glowPin pins a clip on glow.moe to the profile, or unpins it. "" when it
+// worked, else why not.
+func (s *Server) glowPin(id string, on bool) string {
+	if id == "" || len(id) > 40 {
+		return "That clip isn't on glow anymore."
+	}
+	var out struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+		Limit int    `json:"limit"`
+	}
+	status, err := s.clipSite()(http.MethodPost, map[string]any{"action": "pin", "id": id, "on": on}, &out)
+	if err != nil {
+		return "glow.moe can't be reached right now."
+	}
+	if out.Error == "full" {
+		if out.Limit == 1 {
+			return "You've pinned 1 already. Unpin it first, or get Glow+ to pin 4."
+		}
+		return fmt.Sprintf("You've pinned %d. Unpin one first.", out.Limit)
+	}
+	if status != http.StatusOK || !out.OK {
+		return "That clip isn't on glow anymore."
+	}
+	return ""
+}
+
 // setClipsDir moves where new clips go ("" = Videos\glow-live-clips). Clips
 // already saved stay where they are.
 func (s *Server) setClipsDir(dir string) {
@@ -342,4 +385,9 @@ func openFile(path string) {
 	default:
 		_ = exec.Command("xdg-open", path).Start()
 	}
+}
+
+func clipsParts(o *orchestrator.Orchestrator) map[string]bool {
+	r, w, sh := o.ClipsParts()
+	return map[string]bool{"reactions": r, "webhook": w, "shots": sh && clips.Supported()}
 }

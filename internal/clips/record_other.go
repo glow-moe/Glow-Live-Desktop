@@ -43,3 +43,4 @@ func procCost(int) (uint64, uint64, bool) { return 0, 0, false }
 func selfPID() int                        { return 0 }
 
 func clickSound() {}
+func shotSound()  {}

@@ -93,6 +93,11 @@ type liveSettings struct {
 	// Clips offers the clip buffer to this account (internal/clips). The
 	// member still turns it on in the app.
 	Clips bool `json:"clips"`
+	// What of clips glow.moe opened for this account (one switch each, no new
+	// build needed): GG and counts, the Discord webhook, F9 screenshots.
+	ClipsReactions bool `json:"clipsReactions"`
+	ClipsWebhook   bool `json:"clipsWebhook"`
+	ClipsShots     bool `json:"clipsShots"`
 }
 
 // lcuRead is one raw client read: send it under Key, re-read every Every
@@ -2025,6 +2030,15 @@ func (o *Orchestrator) ClipsAllowed() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.cfg.Token != "" && o.settings.Clips
+}
+
+// ClipsParts is which parts of clips glow.moe opened: GG and counts, the
+// Discord webhook, F9 screenshots.
+func (o *Orchestrator) ClipsParts() (reactions, webhook, shots bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	on := o.cfg.Token != "" && o.settings.Clips
+	return on && o.settings.ClipsReactions, on && o.settings.ClipsWebhook, on && o.settings.ClipsShots
 }
 
 // OnStatus is told every status the app sets (the clip buffer follows the

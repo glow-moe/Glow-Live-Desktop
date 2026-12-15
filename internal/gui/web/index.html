@@ -294,6 +294,11 @@
       .wphead small { font-size: 12.5px; color: #9a7fa8; }
       .wpanel .srow { background: #fdf8fc; }
       .wtext { font-size: 13px; color: #6b5478; padding: 10px 4px; line-height: 1.55; }
+      .hookrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 4px 10px; }
+      .hookrow .hookin { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      .hookrow .btn { flex: none; width: auto; min-width: 0; padding: 8px 16px; }
+      .pinner img.pimg { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); object-fit: contain; border-radius: 16px; background: #000; display: block; }
+      .ccard .thumb .dur.shot { display: inline-flex; align-items: center; gap: 4px; }
       .wtext code { font-family: ui-monospace, Consolas, monospace; background: #f6e4f7; padding: 1px 5px; border-radius: 5px; }
       @media (max-width: 760px) { .wgrid { grid-template-columns: 1fr; } }
       .wnote { padding: 10px 12px; border-radius: 12px; background: #fff4e5; color: #8a5a12; font-size: 12.5px; margin-bottom: 8px; }
@@ -499,6 +504,13 @@
               <label class="srow"><span class="st"><b>Click sound</b><small>A short sound when a clip saves, so you know it got it</small></span><span class="sw"><input type="checkbox" id="clips-sound" /><span></span></span></label>
               <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
                 <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
+              <div id="shot-rows" class="hide">
+                <h2 style="margin-top:20px">Screenshot key</h2>
+                <p>A picture of the game in front, from what's already recording. It goes in your clips, and you can post it to glow the same way.</p>
+                <label class="srow"><span class="st"><b>Use a screenshot key</b><small>Only the game window, never your desktop or other apps</small></span><span class="sw"><input type="checkbox" id="clips-shots" /><span></span></span></label>
+                <div class="srow"><span class="st"><b>The key</b><small id="shot-key-note">Press it, then the key you want.</small></span>
+                  <button class="btn ghost keybtn" id="shot-key">F9</button></div>
+              </div>
             </section>
             <section class="ssec csec hide" data-csec="auto">
               <h2>Auto-post</h2>
@@ -547,6 +559,7 @@
               <button class="witem" type="button" data-w="anime"><span class="wchip" style="background:color-mix(in srgb,#f472b6 16%,transparent);color:#f472b6"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg></span><span class="st"><b>Anime</b><small>What you're watching, episode by episode</small></span></button>
               <button class="witem" type="button" data-w="manga"><span class="wchip" style="background:color-mix(in srgb,#a78bfa 16%,transparent);color:#a78bfa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="st"><b>Reading</b><small>Manga and webtoons, chapter by chapter</small></span></button>
               <button class="witem" type="button" data-w="music"><span class="wchip" style="background:color-mix(in srgb,#34d399 16%,transparent);color:#34d399"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg></span><span class="st"><b>Music</b><small>What's playing in your browser's music player</small></span></button>
+              <button class="witem" type="button" data-w="hook" data-needs="webhook"><span class="wchip" style="background:color-mix(in srgb,#5865f2 16%,transparent);color:#5865f2"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg></span><span class="st"><b>My Discord server</b><small>Your published plays in a channel of yours</small></span></button>
               </div>
               <div class="wpanel">
               <div class="wpane" data-wp="general">
@@ -619,6 +632,12 @@
                 <div class="wphead"><span class="wchip" style="background:color-mix(in srgb,#34d399 16%,transparent);color:#34d399"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg></span><span class="st"><b>Music</b><small>What's playing in your browser's music player</small></span></div>
                   <label class="srow"><span class="st"><b>Show it on my profile</b><small>What you're listening to</small></span><span class="sw"><input type="checkbox" data-site="musicOnProfile" /><span></span></span></label>
                   <label class="srow"><span class="st"><b>Show it on Discord</b><small>The song you're listening to</small></span><span class="sw"><input type="checkbox" id="music-toggle" /><span></span></span></label>
+              </div>
+              <div class="wpane hide" data-wp="hook" data-needs="webhook">
+                <div class="wphead"><span class="wchip" style="background:color-mix(in srgb,#5865f2 16%,transparent);color:#5865f2"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg></span><span class="st"><b>My Discord server</b><small>Your published plays in a channel of yours</small></span></div>
+                  <div class="wtext">Every clip or screenshot you publish also goes to a channel on your server, playing right in the chat. In Discord: Server Settings, Integrations, Webhooks, New Webhook, then Copy Webhook URL and paste it here.</div>
+                  <div class="srow"><span class="st"><b>Send my published plays to a Discord webhook</b><small id="hook-note">Not set yet</small></span></div>
+                  <div class="hookrow"><input class="sel hookin" id="hook-url" type="password" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" spellcheck="false" /><button class="btn" id="hook-save">Save</button><button class="btn ghost" id="hook-test">Test</button><button class="btn ghost hide" id="hook-clear">Remove</button></div>
               </div>
               </div>
             </div>
@@ -767,13 +786,46 @@
         for (const p of document.querySelectorAll(".wpane")) p.classList.toggle("hide", p.dataset.wp !== key);
       };
       for (const b of document.querySelectorAll(".witem")) b.onclick = () => pickShow(b.dataset.w);
+      // The Discord webhook: kept on glow.moe, never shown back (only its end).
+      function showHook(h) {
+        const set = !!(h && h.set);
+        $("hook-note").textContent = set ? "Saved · ends in …" + h.ends : "Not set yet";
+        $("hook-clear").classList.toggle("hide", !set);
+        $("hook-test").disabled = !set;
+        $("hook-url").placeholder = set ? "Paste a new one to change it" : "https://discord.com/api/webhooks/...";
+      }
+      $("hook-save").onclick = async () => {
+        const url = $("hook-url").value.trim();
+        if (!url) return;
+        $("hook-save").disabled = true;
+        const r = await api("prefs", { webhook: url });
+        $("hook-save").disabled = false;
+        if (r && r.ok) {
+          $("hook-url").value = "";
+          showHook(r.webhook);
+          toast("Saved. Press Test to see it in your channel.");
+        } else toast((r && r.err) || "That didn't work.");
+      };
+      $("hook-test").onclick = async () => {
+        $("hook-test").disabled = true;
+        const r = await api("prefs", { webhookTest: true });
+        $("hook-test").disabled = false;
+        toast(r && r.ok ? "Sent. Look in your channel." : (r && r.err) || "That didn't work.");
+      };
+      $("hook-clear").onclick = async () => {
+        if (!confirm("Stop sending your plays to that channel?")) return;
+        const r = await api("prefs", { webhook: "" });
+        if (r && r.ok) showHook(r.webhook);
+        else toast((r && r.err) || "That didn't work.");
+      };
       async function loadShows() {
         const r = await api("prefs");
         const ok = r && r.ok;
         $("shows-note").classList.toggle("hide", !!ok);
         for (const el of document.querySelectorAll("[data-site]")) el.disabled = !ok;
         if (!ok) return;
-        const rows = r.rows || {};
+        const rows = { ...(r.rows || {}), webhook: !!(r.webhook && r.webhook.on) };
+        showHook(r.webhook);
         for (const el of document.querySelectorAll("[data-needs]")) el.classList.toggle("gone", !rows[el.dataset.needs]);
         // The source picked may not apply to this account: back to the first.
         const cur = document.querySelector(".witem.on");
@@ -894,12 +946,15 @@
         $("clips-key").textContent = c.clipsKey || "F8";
         $("clips-maxgb").value = String(c.clipsMaxGB || 10);
         $("clips-sound").checked = c.clipsSound !== false;
+        $("clips-shots").checked = c.clipsShots !== false;
+        $("shot-key").textContent = c.clipsShotKey || "F9";
         clipsConsent = c.clipsConsent === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
       });
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
       $("clips-maxgb").onchange = () => api("config", { clipsMaxGB: Number($("clips-maxgb").value) });
       $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
+      $("clips-shots").onchange = () => api("config", { clipsShots: $("clips-shots").checked }).then(() => loadClips());
       // First run: nothing records or goes up until the member says what they want.
       let clipsConsent = null; // null until the config is read
       const showConsent = (on) => {
@@ -934,27 +989,41 @@
       $("clips-out").onchange = () => api("config", { clipsOut: $("clips-out").value });
       $("clips-mic").onchange = () => api("config", { clipsMic: $("clips-mic").value });
       // Picking the key: the next key pressed (with Ctrl/Alt/Shift if held).
-      let keyWait = false;
-      $("clips-key").onclick = () => {
-        keyWait = true;
-        $("clips-key").textContent = "Press a key…";
-        $("clips-key").classList.add("wait");
-      };
+      // keyWait: which key is being picked ("clip" or "shot"), or none.
+      let keyWait = "";
+      const keyBtn = () => $(keyWait === "shot" ? "shot-key" : "clips-key");
+      for (const [id, which] of [["clips-key", "clip"], ["shot-key", "shot"]])
+        $(id).onclick = () => {
+          if (keyWait) keyBtn().classList.remove("wait");
+          keyWait = which;
+          $(id).textContent = "Press a key…";
+          $(id).classList.add("wait");
+        };
       document.addEventListener("keydown", async (e) => {
         if (!keyWait) return;
         if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
-        keyWait = false;
-        $("clips-key").classList.remove("wait");
+        const which = keyWait;
+        keyBtn().classList.remove("wait");
+        keyWait = "";
         if (e.key === "Escape") {
           const c = await api("config");
           $("clips-key").textContent = c.clipsKey || "F8";
+          $("shot-key").textContent = c.clipsShotKey || "F9";
           return;
         }
         const named = { Insert: "Insert", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Pause: "Pause", ScrollLock: "ScrollLock", Backquote: "`" };
         const k = /^F\d{1,2}$/.test(e.key) ? e.key : named[e.code] || (e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : "");
         const spec = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
+        if (which === "shot") {
+          const c = await api("config", { clipsShotKey: spec });
+          const got = c.clipsShotKey || "F9";
+          $("shot-key").textContent = got;
+          $("shot-key-note").textContent = got === spec && got !== c.clipsKey ? "Saved." : got === c.clipsKey || spec === c.clipsKey ? "That's your clip key. Pick another one." : "That key can't be used. Try an F key, Insert, Home, or Ctrl/Alt with a letter.";
+          loadClips(true);
+          return;
+        }
         const c = await api("config", { clipsKey: spec });
         const got = c.clipsKey || "F8";
         $("clips-key").textContent = got;
@@ -1033,6 +1102,7 @@
         if (text != null) n.textContent = text;
         return n;
       };
+      let clipParts = {};
       const PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
 
       // Right-click on a card: the clip's actions in a small menu.
@@ -1072,7 +1142,9 @@
       }
 
       // One card: the picture, its length, a small badge, the title and a line.
-      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu }) {
+      const CAMERA = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+      // shot: a screenshot, a small camera where a clip's length goes.
+      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot }) {
         const c = el("button", "ccard");
         const th = el("span", "thumb");
         if (img) {
@@ -1082,11 +1154,18 @@
           i.onerror = () => i.remove();
           th.append(i);
         }
-        if (seconds) th.append(el("span", "dur", clock(seconds)));
+        if (shot) {
+          const d = el("span", "dur shot");
+          d.innerHTML = CAMERA;
+          d.append("Photo");
+          th.append(d);
+        } else if (seconds) th.append(el("span", "dur", clock(seconds)));
         if (badge) th.append(el("span", "badge " + badge[0], badge[1]));
-        const p = el("span", "playic");
-        p.innerHTML = PLAY;
-        th.append(p);
+        if (!shot) {
+          const p = el("span", "playic");
+          p.innerHTML = PLAY;
+          th.append(p);
+        }
         if (bar != null) {
           const b = el("span", "tbar");
           const f = el("i");
@@ -1106,14 +1185,18 @@
         if (p) p.remove();
       }
       // acts: [label, fn, kind ("main" | "" | "del"), confirm text?]
-      function openPlayer({ src, title, line, acts }) {
+      // img: a screenshot, shown instead of a video.
+      function openPlayer({ src, img, title, line, acts }) {
         closePlayer();
         const box = el("div", "player");
         const inner = el("div", "pinner");
         const x = el("button", "pclose", "Close");
         x.onclick = closePlayer;
-        const v = el("video");
-        if (src) {
+        const v = el(img ? "img" : "video", img ? "pimg" : "");
+        if (img) {
+          v.src = img;
+          v.alt = "";
+        } else if (src) {
           v.src = src;
           v.controls = true;
           v.autoplay = true;
@@ -1274,23 +1357,25 @@
             err = p.err || "Posting didn't work.";
           }
           if (c.posted) badge = c.posted.review ? ["wait", "In review"] : c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
-          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c), menu: () => localMenu(c) }));
+          list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => openLocal(c), menu: () => localMenu(c), shot: c.kind === "shot" }));
         }
       }
 
       // What a right-click on a clip on this PC offers.
-      const copyVideo = (id) => async () => {
-        toast("Getting the clip ready…");
+      const copyVideoClip = (id, shot) => async () => {
+        toast(shot ? "Getting the picture ready…" : "Getting the clip ready…");
         const r = await api("clips", { action: "copy-file", id });
         toast(r && r.ok ? "Copied. Paste it in Discord (Ctrl+V)." : (r && r.err) || "Couldn't copy it.");
         return true;
       };
       function localMenu(c) {
         const id = c.id;
+        const copyVideo = (i) => copyVideoClip(i, c.kind === "shot");
         const m = [["Play", async () => openLocal(c)]];
         if (c.posted && !c.posted.private) m.push(["Copy share link", async () => { toast((await copyText(c.posted.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }]);
-        m.push(["Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
-        if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error")) m.push(["Post to glow", async () => { openLocal(c); postOptions(c); }]);
+        m.push([c.kind === "shot" ? "Copy picture" : "Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
+        if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error"))
+          m.push(["Post to glow", c.kind === "shot" ? act("post", id) : async () => { openLocal(c); postOptions(c); }]);
         if (c.posted && c.posted.private) m.push(["Publish", act("publish", id)]);
         if (c.posted && !c.posted.private) m.push(["Open on glow", act("open-post", id)]);
         m.push(["Delete", async () => { if (confirm("Delete this clip from your PC?")) await act("delete", id)(); }, "del"]);
@@ -1300,33 +1385,38 @@
       // A clip on this PC, open: what it can do depends on where it is.
       function openLocal(c) {
         const id = c.id;
+        const shot = c.kind === "shot";
         const src = "/api/clip-file?ext=mp4&id=" + encodeURIComponent(id);
-        const line = [gameNames[c.game] || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
+        const img = shot ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(id) : "";
+        const copyVideo = (i) => copyVideoClip(i, shot);
+        const copyLabel = shot ? "Copy picture" : "Copy video";
+        const line = [gameNames[c.game] || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), shot ? "" : Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
         const busy = c.post && c.post.stage !== "error";
         let acts;
-        if (busy) acts = [["Copy video", copyVideo(id)], ["Show in folder", act("reveal", id)]];
+        if (busy) acts = [[copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)]];
         else if (c.posted && c.posted.private)
           acts = [["Publish", act("publish", id), "main", "Publish it?"], ["Delete from glow", act("unpost", id), "del", "Sure? Delete from glow"], ["Show in folder", act("reveal", id)]];
         else if (c.posted)
-          acts = [["Copy link", copyAct(c.posted.link), "main"], ["Copy video", copyVideo(id)], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
+          acts = [["Copy link", copyAct(c.posted.link), "main"], [copyLabel, copyVideo(id)], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
         else {
           acts = [];
-          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", async () => { postOptions(c); return true; }, "main"]);
-          acts.push(["Copy video", copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
+          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", shot ? act("post", id) : async () => { postOptions(c); return true; }, "main"]);
+          acts.push([copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
         }
         const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";
-        openPlayer({ src, title: c.title, line: [line, status].filter(Boolean).join("  ·  "), acts });
+        openPlayer({ src, img, title: c.title, line: [line, status].filter(Boolean).join("  ·  "), acts });
       }
 
       // The "On glow" tab: what glow.moe has (it may be gone from this PC).
       let lastGlow = "";
       function renderGlow(g, local, force) {
         const qd = g && g.quota;
-        $("glow-quota").textContent = !g ? "Loading…" : qd.paused ? "Posting clips is paused for a bit." : `${qd.used} of ${qd.limit} posts this month · each one stays up 30 days`;
+        const pins = g && g.pins;
+        $("glow-quota").textContent = !g ? "Loading…" : qd.paused ? "Posting clips is paused for a bit." : `${qd.used} of ${qd.limit} posts this month · each one stays up 30 days` + (pins ? ` · ${pins.used} of ${pins.limit} pinned to your profile` : "");
         $("glow-plays").classList.toggle("hide", !(g && g.plays));
         const list = (g && g.clips) || [];
         $("cnt-glow").textContent = list.length || "";
-        const key = JSON.stringify(list.map((c) => [c.id, c.published, c.expires]));
+        const key = JSON.stringify([pins, list.map((c) => [c.id, c.published, c.expires, c.pinned, c.views])]);
         if (!force && key === lastGlow) return;
         lastGlow = key;
         $("glow-empty").classList.toggle("hide", !g || list.length > 0);
@@ -1336,24 +1426,35 @@
         for (const c of local) if (c.posted) here[c.posted.id] = c.id;
         const origin = g && g.plays ? new URL(g.plays).origin : "";
         for (const c of list) {
+          const shot = c.kind === "shot";
           const img = here[c.id] ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=jpg" : "";
-          const src = here[c.id] ? "/api/clip-file?ext=mp4&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=mp4" : "";
+          const src = shot ? "" : here[c.id] ? "/api/clip-file?ext=mp4&id=" + encodeURIComponent(here[c.id]) : c.published ? origin + "/api/clips/" + encodeURIComponent(c.id) + "?f=mp4" : "";
           const glowAct = (action) => async () => {
             await api("clips", { action, glowId: c.id });
             lastGlow = "";
             return false;
           };
+          // Pin: on the profile and kept past the 30 days (1, Glow+ 4).
+          const pinAct = async () => {
+            const r = await api("clips", { action: c.pinned ? "glow-unpin" : "glow-pin", glowId: c.id });
+            if (r && !r.ok && r.err) toast(r.err);
+            else toast(c.pinned ? "Unpinned. It goes when its 30 days are up." : "Pinned to your profile. It stays up while it's pinned.");
+            lastGlow = "";
+            return false;
+          };
+          const pinLabel = c.pinned ? "Unpin" : "Pin to profile";
           const acts = c.published
-            ? [["Copy link", copyAct(c.link), "main"], ["Take down", glowAct("glow-remove"), "del", "Sure? Take down"]]
+            ? [["Copy link", copyAct(c.link), "main"], [pinLabel, pinAct], ["Take down", glowAct("glow-remove"), "del", "Sure? Take down"]]
             : [["Publish", glowAct("glow-publish"), "main", "Publish it?"], ["Delete", glowAct("glow-remove"), "del", "Sure? Delete"]];
-          const line = [c.game, left(c.expires)].join(" · ");
+          const views = clipParts.reactions && c.published && c.views > 0 ? (c.views === 1 ? "1 view" : c.views + " views") : "";
+          const line = [c.game, c.pinned ? "pinned, stays up" : left(c.expires), views].filter(Boolean).join(" · ");
           const menu = () =>
             c.published
-              ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], ["Take down", async () => { if (confirm("Take this clip down from glow?")) await glowAct("glow-remove")(); }, "del"]]
-              : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (confirm("Delete this clip from glow?")) await glowAct("glow-remove")(); }, "del"]];
-          const badge = c.status === "review" ? ["wait", "In review"] : c.status === "held" ? ["wait", "Hidden"] : c.published ? ["up", "Up"] : ["wait", "Waiting"];
-          const what = c.status === "review" ? "In review · new accounts' clips get a quick look first · " : c.status === "held" ? "Hidden for now · a few people reported it · " : c.published ? "On glow · " : "Waiting for you · only you see it · ";
-          box.append(card({ img, seconds: c.seconds, badge, title: c.title, line, menu, onOpen: () => openPlayer({ src, title: c.title, line: what + line, acts }) }));
+              ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], [pinLabel, pinAct], ["Take down", async () => { if (confirm(shot ? "Take this screenshot down from glow?" : "Take this clip down from glow?")) await glowAct("glow-remove")(); }, "del"]]
+              : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (confirm(shot ? "Delete this screenshot from glow?" : "Delete this clip from glow?")) await glowAct("glow-remove")(); }, "del"]];
+          const badge = c.status === "review" ? ["wait", "In review"] : c.status === "held" ? ["wait", "Hidden"] : c.pinned ? ["up", "Pinned"] : c.published ? ["up", "Up"] : ["wait", "Waiting"];
+          const what = c.status === "review" ? "In review · new accounts' posts get a quick look first · " : c.status === "held" ? "Hidden for now · a few people reported it · " : c.published ? "On glow · " : "Waiting for you · only you see it · ";
+          box.append(card({ img, seconds: c.seconds, badge, title: c.title || (shot ? "Screenshot" : ""), line, menu, shot, onOpen: () => openPlayer({ src, img: shot ? img : "", title: c.title || (shot ? "Screenshot" : "Clip"), line: what + line, acts }) }));
         }
       }
 
@@ -1639,6 +1740,9 @@
         }
 
         $("btn-clips").classList.toggle("hide", !s.clips);
+        // What of clips glow.moe opened for the account (server switches).
+        clipParts = (s.clips && s.clipsParts) || {};
+        $("shot-rows").classList.toggle("hide", !clipParts.shots);
         if (s.clips && s.openClips && !clipsOpen) $("btn-clips").click();
         if (s.clips && clipsConsent === false && $("consent").classList.contains("hide")) showConsent(true);
         if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
