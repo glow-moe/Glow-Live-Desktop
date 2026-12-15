@@ -84,6 +84,8 @@ func GameName(game string) string {
 		return "Teamfight Tactics"
 	case "cs2":
 		return "Counter-Strike 2"
+	case "steam":
+		return "Steam" // a clip saved before the app kept the game's own name
 	}
 	if l := GameLabel(game); l != "" {
 		return l
@@ -657,11 +659,11 @@ func (c *countReader) Read(p []byte) (int, error) {
 
 func readMeta(dir, id string) (clipMeta, bool) {
 	var meta clipMeta
-	b, err := os.ReadFile(filepath.Join(dir, id+".json"))
+	b, err := os.ReadFile(metaFile(dir, id))
 	if err != nil || json.Unmarshal(b, &meta) != nil {
 		return meta, false
 	}
-	if _, err := os.Stat(filepath.Join(dir, id+".mp4")); err != nil {
+	if _, err := os.Stat(mediaFile(dir, id, meta.Kind)); err != nil {
 		return meta, false
 	}
 	return meta, true
@@ -669,9 +671,12 @@ func readMeta(dir, id string) (clipMeta, bool) {
 
 func writeMeta(dir, id string, meta clipMeta) error {
 	b, _ := json.MarshalIndent(meta, "", "  ")
-	tmp := filepath.Join(dir, id+".json.tmp")
+	if err := ensureSideDir(dir); err != nil {
+		return err
+	}
+	tmp := metaFile(dir, id) + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, id+".json"))
+	return os.Rename(tmp, metaFile(dir, id))
 }

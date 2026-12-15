@@ -40,7 +40,7 @@ func (s *Server) wireClips() {
 	s.orch.OnStatus(func(st orchestrator.Status) {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)
-		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.InGame && !st.Hidden)
+		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
 	})
 	s.orch.OnMoment(s.clips.Moment)
 	s.clips.SetSite(s.clipSite, func(c clips.Clip) {

@@ -74,13 +74,13 @@ func (m *Manager) Shot() bool {
 		return false
 	}
 	m.shooting = true
-	game, dir, sound, maxBytes := m.game, m.libraryDirLocked(), m.set.Sound, int64(m.set.MaxGB)<<30
+	game, source, dir, sound, maxBytes := m.clipGameLocked(), m.game, m.libraryDirLocked(), m.set.Sound, int64(m.set.MaxGB)<<30
 	m.mu.Unlock()
 	if sound {
 		go shotSound()
 	}
 	go func() {
-		c, err := writeShot(rec.ringDir(), dir, game, a, time.Now())
+		c, err := writeShot(rec.ringDir(), dir, game, source, a, time.Now())
 		m.mu.Lock()
 		m.shooting = false
 		cb := m.onSaved
@@ -109,7 +109,7 @@ func (m *Manager) Shot() bool {
 
 // writeShot takes the newest frame in the buffer (the piece being written,
 // else the one before), cut to the window, as <id>.jpg in dir.
-func writeShot(ring, dir, game string, a area, at time.Time) (Clip, error) {
+func writeShot(ring, dir, game, source string, a area, at time.Time) (Clip, error) {
 	ff := FindFFmpeg()
 	if ff == "" {
 		return Clip{}, errors.New("ffmpeg isn't installed")
@@ -123,12 +123,15 @@ func writeShot(ring, dir, game string, a area, at time.Time) (Clip, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Clip{}, err
 	}
+	if err := ensureSideDir(dir); err != nil {
+		return Clip{}, err
+	}
 	work, err := os.MkdirTemp("", "glow-shot-")
 	if err != nil {
 		return Clip{}, err
 	}
 	defer os.RemoveAll(work)
-	id := clipID(pendingSave{title: "Screenshot", game: game, at: at}, dir)
+	id := clipID(pendingSave{title: "Screenshot", game: game, source: source, at: at}, dir)
 	out := filepath.Join(dir, id+".jpg")
 	vf := "format=yuvj420p"
 	if c := a.crop(); c != "" {
@@ -154,7 +157,7 @@ func writeShot(ring, dir, game string, a area, at time.Time) (Clip, error) {
 	}
 	meta := clipMeta{Kind: "shot", Title: "Screenshot", Game: game, At: at.UnixMilli()}
 	b, _ := json.MarshalIndent(meta, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, id+".json"), b, 0o644); err != nil {
+	if err := os.WriteFile(metaFile(dir, id), b, 0o644); err != nil {
 		return Clip{}, err
 	}
 	return Clip{ID: id, Kind: "shot", Title: meta.Title, Game: game, At: meta.At, Bytes: size}, nil

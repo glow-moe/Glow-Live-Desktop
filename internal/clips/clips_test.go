@@ -87,16 +87,16 @@ func TestClipNames(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Date(2026, 12, 14, 18, 30, 5, 0, time.Local)
 	id := clipID(pendingSave{title: `ACE on Mirage: "clutch"?`, at: at}, dir)
-	if id != "2026-12-14 18-30-05 ACE on Mirage clutch" {
+	if id != "2026-12-14_18-30-05_ACE_on_Mirage_clutch" {
 		t.Fatalf("id %q", id)
 	}
 	if err := os.WriteFile(filepath.Join(dir, id+".mp4"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if again := clipID(pendingSave{title: `ACE on Mirage: "clutch"?`, at: at}, dir); again != id+" (2)" {
+	if again := clipID(pendingSave{title: `ACE on Mirage: "clutch"?`, at: at}, dir); again != id+"_2" {
 		t.Fatalf("second id %q", again)
 	}
-	if k := clipID(pendingSave{game: "league", at: at}, dir); k != "2026-12-14 18-30-05 League" {
+	if k := clipID(pendingSave{game: "league", at: at}, dir); k != "League_2026-12-14_18-30-05" {
 		t.Fatalf("clip key id %q", k)
 	}
 	for _, bad := range []string{"", "../x", `a\b`, "a/b", "c:x"} {
@@ -165,5 +165,97 @@ func TestPruneUnpostedFirst(t *testing.T) {
 	}
 	if len(left) != 2 || left[0] != "new" || left[1] != "old-posted" {
 		t.Fatalf("left %v, want [new old-posted]", left)
+	}
+}
+
+func TestClipGameName(t *testing.T) {
+	m := New()
+	m.Follow(true, "steam", "Contagion", true)
+	m.mu.Lock()
+	got := m.clipGameLocked()
+	m.mu.Unlock()
+	if got != "Contagion" {
+		t.Fatalf("steam game saved as %q", got)
+	}
+	m.Follow(true, "league", "League of Legends", true)
+	m.mu.Lock()
+	got = m.clipGameLocked()
+	m.mu.Unlock()
+	if got != "league" {
+		t.Fatalf("a game the app reads keeps its key, got %q", got)
+	}
+	if id := clipID(pendingSave{game: "Contagion"}, t.TempDir()); id != "Contagion_0001-01-01_00-00-00" {
+		t.Fatalf("file name %q", id)
+	}
+	if GameName("Contagion") != "Contagion" || GameName("steam") != "Steam" {
+		t.Fatal("names")
+	}
+}
+
+func TestRecordingNote(t *testing.T) {
+	if a, b := recordingNote("league", "league", "F8"); a != "Auto clips are on" || b != "Big plays in League of Legends save themselves" {
+		t.Fatalf("%q %q", a, b)
+	}
+	if a, b := recordingNote("steam", "Contagion", "F8"); a != "Recording" || b != "F8 saves a clip · Contagion" {
+		t.Fatalf("%q %q", a, b)
+	}
+}
+
+func TestFileNames(t *testing.T) {
+	at := time.Date(2026, 12, 15, 16, 17, 10, 0, time.Local)
+	dir := t.TempDir()
+	for _, c := range []struct {
+		p    pendingSave
+		want string
+	}{
+		{pendingSave{game: "Contagion", source: "steam", at: at}, "Contagion_Steam_2026-12-15_16-17-10"},
+		{pendingSave{title: "PENTA KILL as Ahri", game: "league", source: "league", at: at}, "League_2026-12-15_16-17-10_PENTA_KILL_as_Ahri"},
+		{pendingSave{title: "Screenshot", game: "Baldur's Gate 3", source: "steam", at: at}, "Baldurs_Gate_3_Steam_2026-12-15_16-17-10_Screenshot"},
+		{pendingSave{game: "steam", source: "steam", at: at}, "2026-12-15_16-17-10"},
+	} {
+		if got := clipID(c.p, dir); got != c.want {
+			t.Errorf("got %q want %q", got, c.want)
+		}
+	}
+}
+
+func TestSidecarsMoveToHiddenFolder(t *testing.T) {
+	dir := t.TempDir()
+	// An earlier build's clip: everything in the folder itself.
+	_ = os.WriteFile(filepath.Join(dir, "old.mp4"), []byte("video"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "old.jpg"), []byte("thumb"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "old.json"), []byte(`{"title":"Clip","game":"cs2","at":1}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "shot.jpg"), []byte("picture"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "shot.json"), []byte(`{"kind":"shot","title":"Screenshot","game":"x","at":2}`), 0o644)
+	got := list(dir)
+	if len(got) != 2 {
+		t.Fatalf("list %+v", got)
+	}
+	for _, p := range []string{"old.mp4", "shot.jpg", ".glow/old.json", ".glow/old.jpg", ".glow/shot.json"} {
+		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+	for _, p := range []string{"old.json", "old.jpg", "shot.json"} {
+		if _, err := os.Stat(filepath.Join(dir, p)); err == nil {
+			t.Errorf("%s still in the folder", p)
+		}
+	}
+	m := New()
+	m.set.Dir = dir
+	if p, ok := m.Path("old", "jpg"); !ok || filepath.Base(filepath.Dir(p)) != ".glow" {
+		t.Fatalf("thumb %q %v", p, ok)
+	}
+	if p, ok := m.Path("shot", "jpg"); !ok || filepath.Dir(p) != dir {
+		t.Fatalf("shot %q %v", p, ok)
+	}
+	if _, ok := m.Path("shot", "mp4"); ok {
+		t.Fatal("a screenshot has no video")
+	}
+	if !m.Delete("old") {
+		t.Fatal("delete")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".glow", "old.json")); err == nil {
+		t.Fatal("sidecar stayed")
 	}
 }

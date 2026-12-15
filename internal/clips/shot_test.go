@@ -61,7 +61,7 @@ func TestWriteShotAndMark(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	c, err := writeShot(ring, dir, "valorant", area{x: 0.25, y: 0.25, w: 0.5, h: 0.5}, time.Date(2026, 12, 15, 20, 0, 0, 0, time.Local))
+	c, err := writeShot(ring, dir, "valorant", "valorant", area{x: 0.25, y: 0.25, w: 0.5, h: 0.5}, time.Date(2026, 12, 15, 20, 0, 0, 0, time.Local))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestWriteShotAndMark(t *testing.T) {
 	}
 	// The copy that leaves the PC: at most 1080 tall, the logo on it.
 	full := filepath.Join(dir, "full.jpg")
-	if _, err := writeShot(ring, t.TempDir(), "valorant", area{w: 1, h: 1}, time.Now()); err != nil {
+	if _, err := writeShot(ring, t.TempDir(), "valorant", "valorant", area{w: 1, h: 1}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(ring, "ring01.ts")

@@ -1360,7 +1360,7 @@
         for (const c of clips) {
           const p = c.post;
           let badge = null, bar = null, err = null;
-          let line = [gameNames[c.game] || "", ago(c.at)].filter(Boolean).join(" · ");
+          let line = [gameNames[c.game] || c.game || "", ago(c.at)].filter(Boolean).join(" · ");
           if (p && p.stage !== "error") {
             line = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
             bar = p.stage === "uploading" ? p.pct : null;
@@ -1401,7 +1401,7 @@
         const img = shot ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(id) : "";
         const copyVideo = (i) => copyVideoClip(i, shot);
         const copyLabel = shot ? "Copy picture" : "Copy video";
-        const line = [gameNames[c.game] || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), shot ? "" : Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
+        const line = [gameNames[c.game] || c.game || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), shot ? "" : Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
         const busy = c.post && c.post.stage !== "error";
         let acts;
         if (busy) acts = [[copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)]];

@@ -134,13 +134,14 @@ type recorder interface {
 }
 
 type pendingSave struct {
-	title string
-	game  string
-	auto  bool
-	at    time.Time // the first moment
-	end   time.Time // keep recording until here
-	first time.Time // the clip starts here
-	clean bool      // the game was in front for all of it (auto.go)
+	title  string
+	game   string // the game's name or the app's key for it (clipGameLocked)
+	source string // the app's key ("steam"), for the file name
+	auto   bool
+	at     time.Time // the first moment
+	end    time.Time // keep recording until here
+	first  time.Time // the clip starts here
+	clean  bool      // the game was in front for all of it (auto.go)
 }
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
@@ -163,6 +164,7 @@ type Manager struct {
 	shotKey   string
 	shotOff   func()
 	shooting  bool      // a screenshot is being saved (shot.go)
+	gameName  string    // the game's own name ("Contagion" for "steam"), Follow
 	shotsOpen bool      // glow.moe opened screenshots for the account (AllowShots)
 	ffget     FFmpegGet // ffmpeg being fetched for this PC (getffmpeg.go)
 	ffgetAt   time.Time
@@ -279,11 +281,14 @@ func (m *Manager) Game(game string, live bool) {
 	m.apply()
 }
 
-// Follow is Allow and Game at once (the app's status, every tick).
-func (m *Manager) Follow(allowed bool, game string, live bool) {
+// Follow is Allow and Game at once (the app's status, every tick). name is
+// the game's own name when the key alone doesn't say it ("steam" is any
+// Steam game: Contagion, Elden Ring...).
+func (m *Manager) Follow(allowed bool, game, name string, live bool) {
 	m.mu.Lock()
 	m.allowed = allowed
 	m.game, m.live = game, live && Recordable(game)
+	m.gameName = strings.TrimSpace(name)
 	if !m.live {
 		m.autoSoonLocked() // the match is over: auto-post can look
 	}
@@ -319,6 +324,33 @@ func Recordable(game string) bool {
 		return false
 	}
 	return true
+}
+
+// autoGames are the games the app catches big plays in by itself (penta,
+// ace, Victory Royale, Beyond Godlike: orchestrator/moments.go).
+var autoGames = map[string]bool{"league": true, "cs2": true, "fortnite": true, "dota2": true}
+
+// recordingNote is the note when the buffer starts: in a game with auto
+// clips it says the big plays save themselves; elsewhere, which key saves.
+func recordingNote(key, game, hotkey string) (title, line string) {
+	name := GameName(game)
+	if autoGames[key] {
+		return "Auto clips are on", "Big plays in " + name + " save themselves"
+	}
+	if hotkey != "" {
+		return "Recording", hotkey + " saves a clip · " + name
+	}
+	return "Recording", name
+}
+
+// clipGameLocked is the game a clip is saved under: the app's key for the
+// games it reads itself ("league"), else the game's own name ("Contagion",
+// not "steam").
+func (m *Manager) clipGameLocked() string {
+	if GameLabel(m.game) == "" && m.gameName != "" {
+		return m.gameName
+	}
+	return m.game
 }
 
 // Moment saves a clip around a big play the app caught.
@@ -367,7 +399,7 @@ func (m *Manager) save(title string, auto bool) bool {
 	if !auto {
 		before = time.Duration(m.set.KeySec) * time.Second // the clip key's own length
 	}
-	m.pending = &pendingSave{title: title, game: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
+	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
 	go m.finish(m.rec)
 	return true
 }
@@ -502,11 +534,7 @@ func (m *Manager) startLocked() {
 		m.rec = rec
 		m.focus = nil
 		if m.set.Toast {
-			line := GameName(m.game)
-			if m.hotkey != "" {
-				line = m.hotkey + " saves a clip · " + line
-			}
-			go showToast("Recording", line)
+			go showToast(recordingNote(m.game, m.clipGameLocked(), m.hotkey))
 		}
 		go m.watchFocus(rec)
 		m.encName = rec.encoder()
@@ -640,7 +668,18 @@ func (m *Manager) Path(id, ext string) (string, bool) {
 	if !validID(id) || (ext != "mp4" && ext != "jpg") {
 		return "", false
 	}
-	p := filepath.Join(m.LibraryDir(), id+"."+ext)
+	dir := m.LibraryDir()
+	meta, ok := readMeta(dir, id)
+	if !ok {
+		return "", false
+	}
+	p := thumbFile(dir, id, meta.Kind)
+	if ext == "mp4" {
+		if meta.Kind == "shot" {
+			return "", false
+		}
+		p = mediaFile(dir, id, "")
+	}
 	if _, err := os.Stat(p); err != nil {
 		return "", false
 	}
@@ -653,12 +692,10 @@ func (m *Manager) Delete(id string) bool {
 		return false
 	}
 	dir := m.LibraryDir()
-	if _, err := os.Stat(filepath.Join(dir, id+".json")); err != nil {
+	if _, err := os.Stat(metaFile(dir, id)); err != nil {
 		return false // only clips this app made
 	}
-	for _, ext := range []string{".mp4", ".jpg", ".json"} {
-		_ = os.Remove(filepath.Join(dir, id+ext))
-	}
+	removeClipFiles(dir, id)
 	return true
 }
 
@@ -803,6 +840,9 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Clip{}, err
 	}
+	if err := ensureSideDir(dir); err != nil {
+		return Clip{}, err
+	}
 	// Copy the pieces first: the buffer keeps writing while ffmpeg joins them.
 	work, err := os.MkdirTemp("", "glow-clip-")
 	if err != nil {
@@ -839,7 +879,7 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 		offset = seconds / 2
 	}
 	_, _ = run(ff, "-hide_banner", "-loglevel", "error", "-y", "-ss", fmt.Sprintf("%.2f", offset), "-i", out,
-		"-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", filepath.Join(dir, id+".jpg"))
+		"-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", thumbFile(dir, id, ""))
 
 	title := p.title
 	if title == "" {
@@ -847,7 +887,7 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 	}
 	meta := clipMeta{Title: title, Game: p.game, At: p.at.UnixMilli(), Seconds: seconds, Auto: p.auto, Offset: offset, Clean: p.clean}
 	b, _ := json.MarshalIndent(meta, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, id+".json"), b, 0o644); err != nil {
+	if err := os.WriteFile(metaFile(dir, id), b, 0o644); err != nil {
 		return Clip{}, err
 	}
 	var size int64
@@ -858,22 +898,65 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 }
 
 // clipID names the file after the time and the moment, and never reuses one.
+// The game comes first (Sam 12-15), a Steam game with _Steam:
+// "Contagion_Steam_2026-12-15_16-17-10", "League_2026-12-15_20-01-02_PENTAKILL",
+// "Contagion_Steam_2026-12-15_16-20-00_Screenshot".
 func clipID(p pendingSave, dir string) string {
-	name := p.at.Format("2006-01-02 15-04-05")
-	if t := safeName(p.title); t != "" {
-		name += " " + t
-	} else if g := safeName(GameLabel(p.game)); g != "" {
-		name += " " + g
+	var parts []string
+	if g := fileGame(p); g != "" {
+		parts = append(parts, g)
 	}
+	parts = append(parts, p.at.Format("2006-01-02_15-04-05"))
+	if t := underscored(safeName(p.title)); t != "" && t != "Clip" {
+		parts = append(parts, t)
+	}
+	name := strings.Join(parts, "_")
 	id := name
 	for i := 2; ; i++ {
 		_, v := os.Stat(filepath.Join(dir, id+".mp4"))
-		_, j := os.Stat(filepath.Join(dir, id+".json"))
-		if os.IsNotExist(v) && os.IsNotExist(j) {
+		_, s := os.Stat(filepath.Join(dir, id+".jpg"))
+		_, j := os.Stat(metaFile(dir, id))
+		if os.IsNotExist(v) && os.IsNotExist(s) && os.IsNotExist(j) {
 			return id
 		}
-		id = fmt.Sprintf("%s (%d)", name, i)
+		id = fmt.Sprintf("%s_%d", name, i)
 	}
+}
+
+// fileGame is the game for a file name: the app's short name for the games
+// it reads ("League"), else the game's own name, with where it's from.
+func fileGame(p pendingSave) string {
+	if l := GameLabel(p.game); l != "" {
+		return underscored(l)
+	}
+	if p.game == "" || p.game == "steam" || p.game == "pc" {
+		return ""
+	}
+	g := underscored(safeName(p.game))
+	if g != "" && p.source == "steam" {
+		g += "_Steam"
+	}
+	return g
+}
+
+// underscored: "Baldur's Gate 3" -> "Baldurs_Gate_3", for a file name.
+func underscored(s string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range s {
+		switch {
+		case r == ' ' || r == '-' || r == '_':
+			gap = b.Len() > 0
+		case r == '\'' || r == '’' || r == ',' || r == '!' || r == '.':
+		default:
+			if gap {
+				b.WriteByte('_')
+				gap = false
+			}
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func safeName(s string) string {
@@ -917,14 +1000,16 @@ func GameLabel(game string) string {
 
 func list(dir string) []Clip {
 	ents, _ := os.ReadDir(dir)
+	moveOldSidecars(dir, ents)
+	side, _ := os.ReadDir(filepath.Join(dir, sideDir))
 	var out []Clip
-	for _, e := range ents {
+	for _, e := range side {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".json") {
 			continue
 		}
 		id := strings.TrimSuffix(name, ".json")
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := os.ReadFile(filepath.Join(dir, sideDir, name))
 		if err != nil {
 			continue
 		}
@@ -932,11 +1017,7 @@ func list(dir string) []Clip {
 		if json.Unmarshal(b, &meta) != nil {
 			continue
 		}
-		file := id + ".mp4"
-		if meta.Kind == "shot" {
-			file = id + ".jpg"
-		}
-		st, err := os.Stat(filepath.Join(dir, file))
+		st, err := os.Stat(mediaFile(dir, id, meta.Kind))
 		if err != nil {
 			continue
 		}
@@ -964,9 +1045,7 @@ func prune(dir string, maxBytes int64) {
 	}
 	gone := map[string]bool{}
 	drop := func(c Clip) {
-		for _, ext := range []string{".mp4", ".jpg", ".json"} {
-			_ = os.Remove(filepath.Join(dir, c.ID+ext))
-		}
+		removeClipFiles(dir, c.ID)
 		gone[c.ID] = true
 		total -= c.Bytes
 		applog.Printf("clips: removed old clip %s", c.ID)
