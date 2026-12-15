@@ -130,6 +130,10 @@
       .sel { margin-left: auto; font: inherit; font-size: 11.5px; font-weight: 700; color: #6a4c78; background: #fff; border: 1px solid #ecd2f5; border-radius: 8px; padding: 3px 6px; }
       .cmodal-bg { position: fixed; inset: 0; background: rgba(42, 23, 54, 0.32); z-index: 40; }
       .cmodal { position: fixed; inset: 10px; z-index: 41; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
+      /* The first-run Clips card. */
+      .consent { position: fixed; inset: 12px; z-index: 45; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
+      .consent .srow { padding: 8px 10px; }
+      .consent .btn { margin-top: 12px; }
       /* The main screen. */
       .rbtn { width: 52px; height: 46px; flex: 0 0 auto; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee; transition: 0.15s; font: inherit; }
       .rbtn span { font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; }
@@ -211,6 +215,17 @@
       .pbtn.del { color: #ffadc2; }
       .pbtn:disabled { opacity: 0.6; cursor: default; }
       .pnote { color: #ffc4d4; font-size: 12.5px; }
+      .pinner:has(.popts) video { max-height: calc(100vh - 400px); }
+      .player { overflow-y: auto; }
+      .popts { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); color: #f1e9fb; }
+      .poh { font-weight: 800; font-size: 14px; }
+      .porange { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; }
+      .porange span { width: 38px; color: #c9b6d8; }
+      .porange input { flex: 1; accent-color: #ff66b3; }
+      .pospan { font-size: 12px; color: #c9b6d8; }
+      .pomute { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+      .pomute input { accent-color: #ff66b3; }
+      .ponote { font-size: 11.5px; color: #a993bb; }
       .cmenu { position: fixed; z-index: 80; min-width: 190px; padding: 6px; border-radius: 14px; background: #fff; border: 1px solid #ecd2f5; box-shadow: 0 16px 40px -12px rgba(42, 23, 54, 0.45); display: flex; flex-direction: column; }
       .cmenu button { all: unset; padding: 8px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: #2a1736; cursor: pointer; }
       .cmenu button:hover { background: #fdf3fa; }
@@ -403,6 +418,18 @@
       </div>
     </div>
 
+    <!-- ── First run of Clips: what it does, and the member's yes ── -->
+    <div class="cmodal-bg hide" id="consent-bg"></div>
+    <div class="card consent hide" id="consent">
+      <div class="uname" style="font-size:15px">Clips are here</div>
+      <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. Pick what you want, you can change it any time in Clips.</div>
+      <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
+      <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
+      <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
+      <button class="btn" id="cs-yes">Sounds good</button>
+      <a href="#" id="cs-no" class="slink" style="display:block; text-align:center; margin-top:8px">Not now</a>
+    </div>
+
     <!-- ── Clips: a big window in the middle of the screen, like Settings ── -->
     <div class="cmodal-bg hide" id="clips-bg"></div>
     <div class="card cmodal smodal hide" id="panel-clips">
@@ -449,6 +476,8 @@
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
+              <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first)</small></span>
+                <select class="sel" id="clips-maxgb"><option value="5">5 GB</option><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option></select></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
             </section>
@@ -467,6 +496,7 @@
               <label class="srow"><span class="st"><b>Use a clip key</b><small>Off: only big plays are clipped</small></span><span class="sw"><input type="checkbox" id="clips-hotkey" /><span></span></span></label>
               <div class="srow"><span class="st"><b>The key</b><small id="clips-key-note">Press it, then the key you want. One key alone still works in your game too.</small></span>
                 <button class="btn ghost keybtn" id="clips-key">F8</button></div>
+              <label class="srow"><span class="st"><b>Click sound</b><small>A short sound when a clip saves, so you know it got it</small></span><span class="sw"><input type="checkbox" id="clips-sound" /><span></span></span></label>
               <div class="srow"><span class="st"><b>The key saves</b><small>How far back a clip from the key goes</small></span>
                 <select class="sel" id="clips-keysec"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div>
             </section>
@@ -862,9 +892,31 @@
         $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
         $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
         $("clips-key").textContent = c.clipsKey || "F8";
+        $("clips-maxgb").value = String(c.clipsMaxGB || 10);
+        $("clips-sound").checked = c.clipsSound !== false;
+        clipsConsent = c.clipsConsent === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
       });
       $("clips-keysec").onchange = () => api("config", { clipsKeySec: Number($("clips-keysec").value) });
+      $("clips-maxgb").onchange = () => api("config", { clipsMaxGB: Number($("clips-maxgb").value) });
+      $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
+      // First run: nothing records or goes up until the member says what they want.
+      let clipsConsent = null; // null until the config is read
+      const showConsent = (on) => {
+        $("consent").classList.toggle("hide", !on);
+        $("consent-bg").classList.toggle("hide", !on);
+      };
+      const answerConsent = async (yes) => {
+        const on = yes && $("cs-on").checked;
+        await api("config", { clipsConsent: true, clipsOn: on, clipsAutoPost: on && $("cs-auto").checked, clipsMic: yes && $("cs-mic").checked ? "default" : "" });
+        clipsConsent = true;
+        showConsent(false);
+        const c = await api("config");
+        $("clips-on").checked = c.clipsOn === true;
+        $("clips-auto").checked = c.clipsAutoPost === true;
+      };
+      $("cs-yes").onclick = () => answerConsent(true);
+      $("cs-no").onclick = (e) => { e.preventDefault(); answerConsent(false); };
       // The sound devices, read when the Clips settings open.
       async function loadDevices() {
         const [d, c] = await Promise.all([api("clips", { action: "devices" }), api("config")]);
@@ -1094,6 +1146,66 @@
         document.body.append(box);
         return note;
       }
+      // Before posting: which part goes (two handles on the clip) and whether
+      // it goes with sound. The video in the player jumps to each handle.
+      function postOptions(c) {
+        const inner = document.querySelector(".pinner");
+        if (!inner || inner.querySelector(".popts")) return;
+        const v = inner.querySelector("video");
+        const len = Math.max(1, c.seconds || 1);
+        const box = el("div", "popts");
+        const head = el("div", "poh", "Post to glow");
+        const span = el("span", "pospan");
+        const range = (label, val) => {
+          const w = el("label", "porange");
+          const i = el("input");
+          i.type = "range";
+          i.min = "0";
+          i.max = String(len);
+          i.step = "0.1";
+          i.value = String(val);
+          w.append(el("span", "", label), i);
+          return [w, i];
+        };
+        const [w1, from] = range("Start", 0);
+        const [w2, to] = range("End", len);
+        const show = () => {
+          let a = Number(from.value), b = Number(to.value);
+          if (b - a < 1) {
+            if (document.activeElement === from) from.value = String((a = Math.max(0, b - 1)));
+            else to.value = String((b = Math.min(len, a + 1)));
+          }
+          span.textContent = clock(a) + " to " + clock(b) + " · " + Math.round(b - a) + "s";
+        };
+        from.oninput = () => { show(); if (v) { v.currentTime = Number(from.value); v.pause(); } };
+        to.oninput = () => { show(); if (v) { v.currentTime = Number(to.value); v.pause(); } };
+        const muteRow = el("label", "pomute");
+        const mute = el("input");
+        mute.type = "checkbox";
+        muteRow.append(mute, el("span", "", "Post it without sound"));
+        const note = el("div", "ponote", "Everyone on glow can watch it for 30 days. It goes up with glow.moe/" + ($("uname").textContent.replace(/^@/, "") || "you") + " in the corner.");
+        const go = el("button", "pbtn main", "Post");
+        go.onclick = async () => {
+          go.disabled = true;
+          const a = Number(from.value), b = Number(to.value);
+          const r = await api("clips", { action: "post", id: c.id, from: a > 0.05 ? a : 0, to: b < len - 0.05 ? b : 0, mute: mute.checked });
+          if (r && r.err) {
+            note.textContent = r.err;
+            go.disabled = false;
+            return;
+          }
+          closePlayer();
+          loadClips(true);
+        };
+        const cancel = el("button", "pbtn", "Not now");
+        cancel.onclick = () => box.remove();
+        const row = el("div", "pacts");
+        row.append(go, cancel);
+        box.append(head, w1, w2, span, muteRow, note, row);
+        inner.append(box);
+        show();
+      }
+
       // An action through the app; a "why not" from it shows under the player.
       const act = (action, id, extra) => async () => {
         const r = await api("clips", Object.assign({ action, id }, extra || {}));
@@ -1176,7 +1288,7 @@
         const m = [["Play", async () => openLocal(c)]];
         if (c.posted && !c.posted.private) m.push(["Copy share link", async () => { toast((await copyText(c.posted.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }]);
         m.push(["Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
-        if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error")) m.push(["Post to glow", act("post", id)]);
+        if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error")) m.push(["Post to glow", async () => { openLocal(c); postOptions(c); }]);
         if (c.posted && c.posted.private) m.push(["Publish", act("publish", id)]);
         if (c.posted && !c.posted.private) m.push(["Open on glow", act("open-post", id)]);
         m.push(["Delete", async () => { if (confirm("Delete this clip from your PC?")) await act("delete", id)(); }, "del"]);
@@ -1197,7 +1309,7 @@
           acts = [["Copy link", copyAct(c.posted.link), "main"], ["Copy video", copyVideo(id)], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
         else {
           acts = [];
-          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", act("post", id), "main", "Post to Activity?"]);
+          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", async () => { postOptions(c); return true; }, "main"]);
           acts.push(["Copy video", copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
         }
         const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";
@@ -1525,6 +1637,7 @@
         }
 
         $("btn-clips").classList.toggle("hide", !s.clips);
+        if (s.clips && clipsConsent === false && $("consent").classList.contains("hide")) showConsent(true);
         if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
         mainClips(s.clips);
 

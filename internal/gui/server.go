@@ -693,6 +693,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsKeySec        *int    `json:"clipsKeySec"`
 			ClipsOut           *string `json:"clipsOut"`
 			ClipsMic           *string `json:"clipsMic"`
+			ClipsConsent       *bool   `json:"clipsConsent"`
+			ClipsMaxGB         *int    `json:"clipsMaxGB"`
+			ClipsSound         *bool   `json:"clipsSound"`
 			HideGame           *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -775,6 +778,15 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsMic != nil && len(*body.ClipsMic) < 512 {
 			s.cfg.ClipsMic = *body.ClipsMic
 		}
+		if body.ClipsConsent != nil {
+			s.cfg.ClipsConsent = *body.ClipsConsent
+		}
+		if body.ClipsMaxGB != nil && *body.ClipsMaxGB >= 1 && *body.ClipsMaxGB <= 500 {
+			s.cfg.ClipsMaxGB = *body.ClipsMaxGB
+		}
+		if body.ClipsSound != nil {
+			s.cfg.ClipsSound = *body.ClipsSound
+		}
 		if body.ClipsKeySec != nil && *body.ClipsKeySec >= 5 && *body.ClipsKeySec <= 60 {
 			s.cfg.ClipsKeySec = *body.ClipsKeySec
 		}
@@ -821,6 +833,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsKeySec":        s.cfg.ClipsKeySec,
 		"clipsOut":           s.cfg.ClipsOut,
 		"clipsMic":           s.cfg.ClipsMic,
+		"clipsConsent":       s.cfg.ClipsConsent,
+		"clipsMaxGB":         s.cfg.ClipsMaxGB,
+		"clipsSound":         s.cfg.ClipsSound,
 		"seenGames":          s.cfg.SeenGames,
 		"hiddenGames":        s.cfg.HiddenGames,
 	}

@@ -83,6 +83,14 @@ type Config struct {
 	// in ("" = none, "default", or a device id).
 	ClipsOut string `json:"clipsOut,omitempty"`
 	ClipsMic string `json:"clipsMic,omitempty"`
+	// ClipsConsent: the member said yes on the first-run Clips card. Until
+	// then nothing records and nothing goes to glow.moe.
+	ClipsConsent bool `json:"clipsConsent,omitempty"`
+	// ClipsMaxGB: the clips folder's size before the oldest clips go (never
+	// posted ones first).
+	ClipsMaxGB int `json:"clipsMaxGB,omitempty"`
+	// ClipsSound: a short sound when a clip is saved.
+	ClipsSound bool `json:"clipsSound"`
 	// Theme is the window's look: "" (light, the default), "dark", or
 	// "system" to match Windows.
 	Theme string `json:"theme,omitempty"`
@@ -129,6 +137,8 @@ func Default() Config {
 		ClipsOn:            true, // the buffer runs only while a game is open; clips stay on the PC
 		ClipsKey:           "F8",
 		ClipsKeySec:        15,
+		ClipsMaxGB:         10,
+		ClipsSound:         true,
 	}
 }
 

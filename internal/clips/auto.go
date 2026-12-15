@@ -301,7 +301,7 @@ func (m *Manager) runAuto() {
 		if !m.beginPost(id) {
 			continue
 		}
-		posted, err := postClip(dir, id, meta, call, true, func(stage string, pct int) { m.setPost(id, stage, pct) })
+		posted, err := postClip(dir, id, meta, call, true, Cut{}, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
 		if !m.endPost(dir, id, meta, posted, err) {
 			continue
 		}

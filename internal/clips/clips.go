@@ -30,7 +30,7 @@ const (
 	segWrap    = 40 // pieces kept, so the buffer holds 80 seconds
 	maxClipSec = 60 // a run of moments merges into one clip up to this long
 	keepClips  = 100
-	keepBytes  = 10 << 30 // 10 GB of clips before the oldest go
+	keepBytes  = 10 << 30 // 10 GB of clips before the oldest go, unless set
 	// The buffer keeps running this long after a game ends, so a moment read
 	// from the end of game screen still has its seconds.
 	stopGrace = 20 * time.Second
@@ -55,6 +55,10 @@ type Settings struct {
 	// Mic the mic mixed in ("" = none, "default", or a device id).
 	Out string
 	Mic string
+	// MaxGB: the folder's size before the oldest clips go (10 unless set);
+	// Sound: a short sound when a clip is saved.
+	MaxGB int
+	Sound bool
 }
 
 // AudioDevice is a sound output or a mic, for the window's pickers.
@@ -149,6 +153,10 @@ type Manager struct {
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
 	cost      costSample            // the last CPU reading, for the next one's difference
+	session   int                   // clips saved since the game started (end-of-game notice)
+	wasLive   bool
+	onSession func(n int)
+	name      string // glow.moe username, under the logo (post.go)
 	// auto-post (auto.go): the front window's samples, the clips waiting for
 	// the match to end, and the line to glow.moe.
 	focus     []focusSample
@@ -199,6 +207,9 @@ func (m *Manager) SetSettings(s Settings) {
 	if s.KeySec < 5 || s.KeySec > 60 {
 		s.KeySec = 15
 	}
+	if s.MaxGB <= 0 {
+		s.MaxGB = keepBytes >> 30
+	}
 	if s.AutoPerDay <= 0 {
 		s.AutoPerDay = defaultDaily
 	}
@@ -238,8 +249,29 @@ func (m *Manager) Follow(allowed bool, game string, live bool) {
 	if !m.live {
 		m.autoSoonLocked() // the match is over: auto-post can look
 	}
+	// The game ended: say what it caught, once (never mid-match).
+	var told func(int)
+	n := 0
+	if m.wasLive && !m.live && m.session > 0 {
+		told, n = m.onSession, m.session
+		m.session = 0
+	}
+	if m.live && !m.wasLive {
+		m.session = 0
+	}
+	m.wasLive = m.live
 	m.mu.Unlock()
+	if told != nil {
+		go told(n)
+	}
 	m.apply()
+}
+
+// OnSession is told, when a game ends, how many clips it caught.
+func (m *Manager) OnSession(fn func(n int)) {
+	m.mu.Lock()
+	m.onSession = fn
+	m.mu.Unlock()
 }
 
 // Recordable is the games worth a buffer: things played, not anime or music.
@@ -262,6 +294,10 @@ func (m *Manager) save(title string, auto bool) bool {
 	defer m.mu.Unlock()
 	if m.rec == nil || !m.rec.alive() {
 		return false
+	}
+	// "Got it": a short sound the moment a clip starts (asked for or caught).
+	if m.set.Sound && m.pending == nil {
+		go clickSound()
 	}
 	now := time.Now()
 	after := time.Duration(m.set.After) * time.Second
@@ -322,6 +358,10 @@ func (m *Manager) finish(rec recorder) {
 		applog.Printf("clips: saved %s (%.0fs, %d bytes)", clip.ID, clip.Seconds, clip.Bytes)
 	}
 	cb := m.onSaved
+	maxBytes := int64(m.set.MaxGB) << 30
+	if err == nil {
+		m.session++ // for the end-of-game notice (Follow)
+	}
 	if err == nil && p.auto && p.clean && m.set.AutoPost {
 		m.autoQueue = append(m.autoQueue, clip.ID)
 		if !m.live {
@@ -331,7 +371,7 @@ func (m *Manager) finish(rec recorder) {
 	m.mu.Unlock()
 	m.apply() // a stop held back for this save can go now
 	if err == nil {
-		prune(dir)
+		prune(dir, maxBytes)
 		if cb != nil {
 			cb(clip)
 		}
@@ -819,20 +859,37 @@ func list(dir string) []Clip {
 	return out
 }
 
-// prune drops the oldest clips past keepClips or keepBytes. Only clips this
+// prune drops clips past keepClips or maxBytes (keepBytes when 0): the
+// oldest ones never posted first, then the oldest posted. Only clips this
 // app made (they have the .json beside them) are ever removed.
-func prune(dir string) {
-	all := list(dir)
+func prune(dir string, maxBytes int64) {
+	if maxBytes <= 0 {
+		maxBytes = keepBytes
+	}
+	all := list(dir) // newest first
 	var total int64
-	for i, c := range all {
+	for _, c := range all {
 		total += c.Bytes
-		if i < keepClips && total <= keepBytes {
-			continue
-		}
+	}
+	gone := map[string]bool{}
+	drop := func(c Clip) {
 		for _, ext := range []string{".mp4", ".jpg", ".json"} {
 			_ = os.Remove(filepath.Join(dir, c.ID+ext))
 		}
+		gone[c.ID] = true
+		total -= c.Bytes
 		applog.Printf("clips: removed old clip %s", c.ID)
+	}
+	left := len(all)
+	for _, posted := range []bool{false, true} {
+		for i := len(all) - 1; i > 0 && (total > maxBytes || left > keepClips); i-- { // the newest always stays
+			c := all[i]
+			if gone[c.ID] || (c.Posted != nil) != posted {
+				continue
+			}
+			drop(c)
+			left--
+		}
 	}
 }
 

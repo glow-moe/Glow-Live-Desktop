@@ -94,10 +94,62 @@ func GameName(game string) string {
 	return game
 }
 
-// Post starts posting a clip; false when there's no such clip, it's posted
-// already or a post of it is running. A clip auto-post sent that waits for
-// Publish is published instead (nothing to send again).
-func (m *Manager) Post(id string, call SiteCall) bool {
+// Cut is what the member chose before posting: a part of the clip (From/To in
+// seconds; To 0 = to the end) and whether it goes without sound.
+type Cut struct {
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+	Mute bool    `json:"mute"`
+}
+
+// span is the part of a clip of seconds long that c keeps, at least a second.
+func (c Cut) span(seconds float64) (from, to float64) {
+	from, to = c.From, c.To
+	if from < 0 || from >= seconds {
+		from = 0
+	}
+	if to <= 0 || to > seconds {
+		to = seconds
+	}
+	if to-from < 1 {
+		from, to = 0, seconds
+	}
+	return from, to
+}
+
+// SetName is the member's glow.moe username, written under the logo on clips
+// that leave this PC ("glow.moe/<name>").
+func (m *Manager) SetName(name string) {
+	m.mu.Lock()
+	m.name = cleanName(name)
+	m.mu.Unlock()
+}
+
+func (m *Manager) nameNow() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.name
+}
+
+// cleanName keeps a username to what a username can be (it goes into an
+// ffmpeg filter).
+func cleanName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() > 30 {
+		return b.String()[:30]
+	}
+	return b.String()
+}
+
+// Post starts posting a clip (cut as the member chose); false when there's no
+// such clip, it's posted already or a post of it is running. A clip auto-post
+// sent that waits for Publish is published instead (nothing to send again).
+func (m *Manager) Post(id string, call SiteCall, cut Cut) bool {
 	if !validID(id) || call == nil {
 		return false
 	}
@@ -116,7 +168,7 @@ func (m *Manager) Post(id string, call SiteCall) bool {
 		return false
 	}
 	go func() {
-		posted, err := postClip(dir, id, meta, call, false, func(stage string, pct int) { m.setPost(id, stage, pct) })
+		posted, err := postClip(dir, id, meta, call, false, cut, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
 		m.endPost(dir, id, meta, posted, err)
 	}()
 	return true
@@ -274,7 +326,7 @@ func (m *Manager) postStates() map[string]PostState {
 }
 
 // postClip sends one clip: auto (auto-post) ones wait on glow.moe for Publish.
-func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress func(stage string, pct int)) (Posted, error) {
+func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, name string, progress func(stage string, pct int)) (Posted, error) {
 	ff := FindFFmpeg()
 	if ff == "" {
 		return Posted{}, errors.New("ffmpeg isn't on this PC")
@@ -286,12 +338,15 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress 
 	defer os.RemoveAll(work)
 	video := filepath.Join(work, "clip.mp4")
 	picture := filepath.Join(work, "clip.jpg")
-	if err := make720(ff, filepath.Join(dir, id+".mp4"), video, logoFile()); err != nil {
+	from, to := cut.span(meta.Seconds)
+	if err := make720(ff, filepath.Join(dir, id+".mp4"), video, mark{logo: logoFile(), name: name}, from, to, cut.Mute); err != nil {
 		return Posted{}, err
 	}
-	offset := meta.Offset
-	if offset <= 0 || offset > meta.Seconds {
-		offset = meta.Seconds / 2
+	seconds := to - from
+	// The picture at the moment, when the cut kept it; else the middle.
+	offset := meta.Offset - from
+	if offset <= 0 || offset > seconds {
+		offset = seconds / 2
 	}
 	if b, err := run(ff, "-hide_banner", "-loglevel", "error", "-y", "-ss", fmt.Sprintf("%.2f", offset), "-i", video,
 		"-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", picture); err != nil {
@@ -318,7 +373,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, progress 
 	}
 	status, err := call(http.MethodPost, map[string]any{
 		"action": "start", "game": GameName(meta.Game), "title": title,
-		"seconds": int(meta.Seconds + 0.5), "video": vs, "picture": ps, "auto": auto,
+		"seconds": int(seconds + 0.5), "video": vs, "picture": ps, "auto": auto,
 	}, &start)
 	if err != nil {
 		return Posted{}, errors.New("glow.moe can't be reached right now")
@@ -398,22 +453,78 @@ func logoFile() string {
 
 func shareDir() string { return filepath.Join(os.TempDir(), "glow-share") }
 
-// make720 writes a 720p copy (never bigger than the clip itself) with the
-// logo in the corner, trying the GPU encoders before x264.
-func make720(ff, src, out, logo string) error {
+// The logo's font (Mochiy Pop One, the site's wordmark face, SIL OFL), for
+// "glow.moe/<name>" under the logo.
+//
+//go:embed mochiy.ttf
+var mochiyTTF []byte
+
+func fontFile() string {
+	p := filepath.Join(shareDir(), "mochiy.ttf")
+	if st, err := os.Stat(p); err == nil && st.Size() == int64(len(mochiyTTF)) {
+		return p
+	}
+	if os.MkdirAll(shareDir(), 0o755) != nil || os.WriteFile(p, mochiyTTF, 0o644) != nil {
+		return ""
+	}
+	return p
+}
+
+// mark is what goes in the corner of a clip that leaves this PC: the logo
+// file and, under it, glow.moe/<name> (none when the name isn't known yet).
+type mark struct {
+	logo, name string
+}
+
+// filterPath writes a file path the way an ffmpeg filter reads it.
+func filterPath(p string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(filepath.ToSlash(p), ":", `\:`), "'", "")
+}
+
+// markFilter is the filtergraph: the picture made 720p, the logo bottom right
+// and the member's address under it.
+func markFilter(m mark, font string) string {
+	f := fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:60[wm]", postHeight)
+	if m.name == "" || font == "" {
+		return f + ";[v][wm]overlay=x=W-w-24:y=H-h-24[out]"
+	}
+	return f + ";[v][wm]overlay=x=W-w-24:y=H-h-48[o];" +
+		fmt.Sprintf("[o]drawtext=fontfile='%s':text='glow.moe/%s':fontsize=19:fontcolor=white:shadowcolor=black@0.6:shadowx=0:shadowy=2:x=w-tw-26:y=h-th-20[out]", filterPath(font), m.name)
+}
+
+// make720 writes a 720p copy (never bigger than the clip itself) of from..to,
+// with the logo in the corner and, mute, no sound, trying the GPU encoders
+// before x264.
+func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 	var last string
+	cut := []string{}
+	if from > 0 {
+		cut = append(cut, "-ss", fmt.Sprintf("%.2f", from))
+	}
+	dur := "65"
+	if to > from {
+		dur = fmt.Sprintf("%.2f", to-from)
+	}
+	sound := []string{"-map", "0:a:0?"}
+	if mute {
+		sound = []string{"-an"}
+	}
 	for _, enc := range postEncoders {
-		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", src}
-		if logo != "" {
-			// The copy is 720p: the logo 60 px tall, 24 px in from the corner.
-			args = append(args, "-i", logo, "-t", "65", "-filter_complex",
-				fmt.Sprintf("[0:v]scale=-2:'min(%d,ih)'[v];[1:v]scale=-1:60[wm];[v][wm]overlay=x=W-w-24:y=H-h-24[out]", postHeight),
-				"-map", "[out]", "-map", "0:a:0?")
+		args := append([]string{"-hide_banner", "-loglevel", "error", "-y"}, cut...)
+		args = append(args, "-i", src)
+		if m.logo != "" {
+			// The copy is 720p: the logo 60 px tall in the corner, the address under it.
+			args = append(args, "-i", m.logo, "-t", dur, "-filter_complex", markFilter(m, fontFile()), "-map", "[out]")
 		} else {
-			args = append(args, "-t", "65", "-map", "0:v:0", "-map", "0:a:0?", "-vf", fmt.Sprintf("scale=-2:'min(%d,ih)'", postHeight))
+			args = append(args, "-t", dur, "-map", "0:v:0", "-vf", fmt.Sprintf("scale=-2:'min(%d,ih)'", postHeight))
 		}
+		args = append(args, sound...)
 		args = append(args, enc...)
-		args = append(args, "-g", "120", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", out)
+		args = append(args, "-g", "120")
+		if !mute {
+			args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
+		}
+		args = append(args, "-map_metadata", "-1", "-movflags", "+faststart", out)
 		b, err := run(ff, args...)
 		if err == nil && fileSize(out) > 0 {
 			return nil
@@ -454,7 +565,7 @@ func (m *Manager) ShareCopy(id string) (string, error) {
 		}
 	}
 	tmp := out + ".part.mp4"
-	if err := make720(ff, src, tmp, logoFile()); err != nil {
+	if err := make720(ff, src, tmp, mark{logo: logoFile(), name: m.nameNow()}, 0, 0, false); err != nil {
 		return "", err
 	}
 	if err := os.Rename(tmp, out); err != nil {

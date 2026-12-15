@@ -143,3 +143,27 @@ func TestRecordable(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneUnpostedFirst(t *testing.T) {
+	dir := t.TempDir()
+	clip := func(id string, at int64, posted bool, size int) {
+		meta := clipMeta{Title: id, At: at, Seconds: 10}
+		if posted {
+			meta.Posted = &Posted{ID: "g" + id, Expires: time.Now().Add(time.Hour).UnixMilli()}
+		}
+		_ = writeMeta(dir, id, meta)
+		_ = os.WriteFile(filepath.Join(dir, id+".mp4"), make([]byte, size), 0o644)
+	}
+	clip("old-posted", 1, true, 400)
+	clip("old", 2, false, 400)
+	clip("mid", 3, false, 400)
+	clip("new", 4, false, 400)
+	prune(dir, 900) // room for two
+	var left []string
+	for _, c := range list(dir) {
+		left = append(left, c.ID)
+	}
+	if len(left) != 2 || left[0] != "new" || left[1] != "old-posted" {
+		t.Fatalf("left %v, want [new old-posted]", left)
+	}
+}

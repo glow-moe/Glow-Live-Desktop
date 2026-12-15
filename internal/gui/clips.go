@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -26,7 +27,11 @@ import (
 // posts one to glow.moe's Activity.
 
 func clipSettings(c config.Config) clips.Settings {
-	return clips.Settings{On: c.ClipsOn, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey, Dir: c.ClipsDir, AutoPost: c.ClipsAutoPost, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic}
+	// Nothing records and nothing goes up before the member's yes on the
+	// first-run Clips card (ClipsConsent).
+	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
+		AutoPost: c.ClipsAutoPost && c.ClipsConsent, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
+		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound}
 }
 
 func (s *Server) wireClips() {
@@ -45,14 +50,23 @@ func (s *Server) wireClips() {
 			notify("Ready on glow", c.Title+" is waiting for you. Open the app or your plays page to publish it.")
 		}
 	})
-	s.clips.OnSaved(func(c clips.Clip) {
+	// The game ended: what it caught, so nobody forgets the clips are there
+	// (and the auto clips waiting 24 hours).
+	s.clips.OnSession(func(n int) {
 		s.mu.Lock()
 		notify := s.notify
 		s.mu.Unlock()
-		if notify != nil {
-			notify("Clip saved", c.Title+" is in your clips. Open the app to watch it.")
+		if notify == nil {
+			return
 		}
+		what := "1 big play"
+		if n > 1 {
+			what = fmt.Sprintf("%d big plays", n)
+		}
+		notify("Clipped this game", what+" saved. Open Clips to watch and post them.")
 	})
+	// No notice per clip mid-match: the click sound says it, the game's end
+	// says how many.
 }
 
 // SetNotify registers the tray notice (main wires it on Windows).
@@ -72,12 +86,16 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 			Action string `json:"action"`
 			ID     string `json:"id"`
 			GlowID string `json:"glowId"`
+			// Post: the part kept and whether it goes without sound.
+			From float64 `json:"from"`
+			To   float64 `json:"to"`
+			Mute bool    `json:"mute"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		ok := false
 		switch body.Action {
 		case "post":
-			ok = s.clips.Post(body.ID, s.clipSite())
+			ok = s.clips.Post(body.ID, s.clipSite(), clips.Cut{From: body.From, To: body.To, Mute: body.Mute})
 			s.dropQuota()
 		case "unpost":
 			ok = s.clips.Unpost(body.ID, s.clipSite())
@@ -175,8 +193,9 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 // clipSite is the account's line to glow.moe's clip endpoint.
 func (s *Server) clipSite() clips.SiteCall {
 	s.mu.Lock()
-	base, tok := pair.BaseFrom(s.cfg.Endpoint), s.cfg.Token
+	base, tok, name := pair.BaseFrom(s.cfg.Endpoint), s.cfg.Token, s.username
 	s.mu.Unlock()
+	s.clips.SetName(name) // glow.moe/<name> under the logo
 	return func(method string, body any, out any) (int, error) {
 		if tok == "" {
 			return 0, errors.New("not linked")

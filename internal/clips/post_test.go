@@ -97,10 +97,10 @@ func TestPostClip(t *testing.T) {
 
 	m := New()
 	m.set.Dir = dir
-	if !m.Post(id, call) {
+	if !m.Post(id, call, Cut{}) {
 		t.Fatal("Post refused")
 	}
-	if m.Post(id, call) {
+	if m.Post(id, call, Cut{}) {
 		t.Fatal("a second Post ran while the first did")
 	}
 	deadline := time.Now().Add(90 * time.Second)
@@ -137,7 +137,7 @@ func TestPostClip(t *testing.T) {
 	if len(clips) != 1 || clips[0].Posted == nil || clips[0].Posted.ID != "clip123" || m.PostedID(id) != "clip123" {
 		t.Fatalf("sidecar after post: %+v", clips)
 	}
-	if m.Post(id, call) {
+	if m.Post(id, call, Cut{}) {
 		t.Fatal("a posted clip was posted again")
 	}
 	if fileSize(src) == 0 {

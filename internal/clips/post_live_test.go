@@ -52,7 +52,7 @@ func TestPostLive(t *testing.T) {
 	_ = writeMeta(dir, id, clipMeta{Title: "TEST CLIP", Game: "league", At: time.Now().UnixMilli(), Seconds: 6, Offset: 3})
 	m := New()
 	m.set.Dir = dir
-	if !m.Post(id, call) {
+	if !m.Post(id, call, Cut{}) {
 		t.Fatal("refused")
 	}
 	for i := 0; i < 300; i++ {

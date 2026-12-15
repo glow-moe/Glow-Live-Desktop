@@ -41,3 +41,5 @@ func AudioDevices() ([]AudioDevice, []AudioDevice, error) { return nil, nil, nil
 
 func procCost(int) (uint64, uint64, bool) { return 0, 0, false }
 func selfPID() int                        { return 0 }
+
+func clickSound() {}
