@@ -423,7 +423,7 @@
     <div class="card consent hide" id="consent">
       <div class="uname" style="font-size:15px">Clips are here</div>
       <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. Pick what you want, you can change it any time in Clips.</div>
-      <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
+      <label class="srow"><span class="st"><b>Save clips of my big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
       <button class="btn" id="cs-yes">Sounds good</button>
@@ -1171,9 +1171,11 @@
         const [w2, to] = range("End", len);
         const show = () => {
           let a = Number(from.value), b = Number(to.value);
-          if (b - a < 1) {
-            if (document.activeElement === from) from.value = String((a = Math.max(0, b - 1)));
-            else to.value = String((b = Math.min(len, a + 1)));
+          // At least 3 seconds stay (or the whole clip, when it's shorter).
+          const min = Math.min(3, len);
+          if (b - a < min) {
+            if (document.activeElement === from) from.value = String((a = Math.max(0, b - min)));
+            else to.value = String((b = Math.min(len, a + min)));
           }
           span.textContent = clock(a) + " to " + clock(b) + " · " + Math.round(b - a) + "s";
         };
@@ -1637,6 +1639,7 @@
         }
 
         $("btn-clips").classList.toggle("hide", !s.clips);
+        if (s.clips && s.openClips && !clipsOpen) $("btn-clips").click();
         if (s.clips && clipsConsent === false && $("consent").classList.contains("hide")) showConsent(true);
         if (!s.clips && clipsOpen) { clipsOpen = false; applyView(true); }
         mainClips(s.clips);

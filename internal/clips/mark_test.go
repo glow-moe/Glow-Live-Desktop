@@ -40,7 +40,7 @@ func TestCutSpan(t *testing.T) {
 		cut      Cut
 		from, to float64
 	}{
-		{Cut{}, 0, 20}, {Cut{From: 3, To: 12}, 3, 12}, {Cut{From: 5}, 5, 20}, {Cut{From: 30, To: 50}, 0, 20}, {Cut{From: 10, To: 10.5}, 0, 20},
+		{Cut{}, 0, 20}, {Cut{From: 3, To: 12}, 3, 12}, {Cut{From: 5}, 5, 20}, {Cut{From: 30, To: 50}, 0, 20}, {Cut{From: 10, To: 10.5}, 0, 20}, {Cut{From: 10, To: 12}, 0, 20}, {Cut{From: 10, To: 13}, 10, 13},
 	} {
 		if f, to := c.cut.span(20); f != c.from || to != c.to {
 			t.Errorf("%+v → %v..%v, want %v..%v", c.cut, f, to, c.from, c.to)

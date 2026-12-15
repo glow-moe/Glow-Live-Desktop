@@ -20,6 +20,7 @@ package main
 #define GLOW_ID_SHOW_PROF 0xF009
 
 extern void glowTrayProfile();
+extern void glowTrayBalloon();
 extern void glowTrayHideHour();
 extern void glowTrayHideGame();
 extern void glowTrayShowDiscord();
@@ -255,6 +256,9 @@ static LRESULT CALLBACK glow_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             DestroyMenu(menu);
         } else if (LOWORD(lp) == WM_LBUTTONUP || LOWORD(lp) == WM_LBUTTONDBLCLK) {
             glow_restore(hwnd);
+        } else if (LOWORD(lp) == (WM_USER + 5)) { // NIN_BALLOONUSERCLICK: the notice was clicked
+            glow_restore(hwnd);
+            glowTrayBalloon();
         }
         return 0;
     case WM_COMMAND:

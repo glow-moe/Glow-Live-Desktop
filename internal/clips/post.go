@@ -111,7 +111,7 @@ func (c Cut) span(seconds float64) (from, to float64) {
 	if to <= 0 || to > seconds {
 		to = seconds
 	}
-	if to-from < 1 {
+	if to-from < 3 && seconds >= 3 { // a cut keeps 3 seconds at least
 		from, to = 0, seconds
 	}
 	return from, to

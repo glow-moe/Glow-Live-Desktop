@@ -38,6 +38,16 @@ func glowTrayHideGame() { trayHideGame() }
 //export glowTrayShowDiscord
 func glowTrayShowDiscord() { trayShowDiscord() }
 
+// glowTrayBalloon: the member clicked the tray notice (the window is up
+// already); a clips notice opens Clips.
+//
+//export glowTrayBalloon
+func glowTrayBalloon() {
+	if s := trayServer(); s != nil {
+		s.NoticeClicked()
+	}
+}
+
 // glowTrayHideProfile and glowTrayShowProfile are the profile hide item.
 //
 //export glowTrayHideProfile

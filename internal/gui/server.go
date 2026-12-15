@@ -71,10 +71,14 @@ type Server struct {
 	notify func(title, text string)
 	// remote is glow.moe's side of this account's clips, read when the
 	// Clips panel is open (clips.go).
-	remote    *clipRemote
-	pushTimer *time.Timer // the cloud save of the settings, just after a change (prefs.go)
-	quotaAt   time.Time
-	quotaBusy bool
+	remote *clipRemote
+	// The last tray notice was about clips (when), and the window should open
+	// Clips on its next look (the notice was clicked).
+	clipNoticeAt time.Time
+	openClips    bool
+	pushTimer    *time.Timer // the cloud save of the settings, just after a change (prefs.go)
+	quotaAt      time.Time
+	quotaBusy    bool
 }
 
 // SetPeekWindow registers the no-focus show the update prompt uses.
@@ -82,6 +86,16 @@ func (s *Server) SetPeekWindow(fn func() bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.peekWindow = fn
+}
+
+// NoticeClicked: the tray notice was clicked. One about clips (in the last
+// few minutes) opens the Clips window.
+func (s *Server) NoticeClicked() {
+	s.mu.Lock()
+	if time.Since(s.clipNoticeAt) < 10*time.Minute {
+		s.openClips = true
+	}
+	s.mu.Unlock()
 }
 
 // SetDarkTitle registers how the title bar follows the dark theme.
@@ -655,7 +669,10 @@ func (s *Server) hStatus(w http.ResponseWriter, _ *http.Request) {
 		// The clips button shows once glow.moe offers clips to this account.
 		"clips":  s.orch.ClipsAllowed() && clips.Supported(),
 		"update": map[string]any{"version": s.updateVer, "url": update.ReleasesPage},
+		// A clips notice was clicked: the window opens Clips (once).
+		"openClips": s.openClips,
 	}
+	s.openClips = false
 	s.mu.Unlock()
 	// Recover the name/avatar if the startup whoami came back empty (cold network).
 	if needIdentity {

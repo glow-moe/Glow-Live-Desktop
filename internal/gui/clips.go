@@ -47,7 +47,10 @@ func (s *Server) wireClips() {
 		notify := s.notify
 		s.mu.Unlock()
 		if notify != nil {
-			notify("Ready on glow", c.Title+" is waiting for you. Open the app or your plays page to publish it.")
+			s.mu.Lock()
+			s.clipNoticeAt = time.Now()
+			s.mu.Unlock()
+			notify("Ready on glow", c.Title+" is waiting for you. Click to publish it.")
 		}
 	})
 	// The game ended: what it caught, so nobody forgets the clips are there
@@ -63,7 +66,10 @@ func (s *Server) wireClips() {
 		if n > 1 {
 			what = fmt.Sprintf("%d big plays", n)
 		}
-		notify("Clipped this game", what+" saved. Open Clips to watch and post them.")
+		s.mu.Lock()
+		s.clipNoticeAt = time.Now()
+		s.mu.Unlock()
+		notify("Clipped this game", what+" saved. Click to watch and post them.")
 	})
 	// No notice per clip mid-match: the click sound says it, the game's end
 	// says how many.
