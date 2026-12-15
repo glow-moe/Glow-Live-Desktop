@@ -163,10 +163,11 @@ type Manager struct {
 	hotkeyOff func()
 	shotKey   string
 	shotOff   func()
-	shooting  bool      // a screenshot is being saved (shot.go)
-	gameName  string    // the game's own name ("Contagion" for "steam"), Follow
-	shotsOpen bool      // glow.moe opened screenshots for the account (AllowShots)
-	ffget     FFmpegGet // ffmpeg being fetched for this PC (getffmpeg.go)
+	shooting  bool                      // a screenshot is being saved (shot.go)
+	gameName  string                    // the game's own name ("Contagion" for "steam"), Follow
+	shotsOpen bool                      // glow.moe opened screenshots for the account (AllowShots)
+	rounds    map[string]map[int]string // VALORANT rounds put aside: match -> round -> id (rounds.go)
+	ffget     FFmpegGet                 // ffmpeg being fetched for this PC (getffmpeg.go)
 	ffgetAt   time.Time
 	onSaved   func(Clip)
 	posting   map[string]*PostState // clip id → its post in progress (post.go)
@@ -331,7 +332,7 @@ func Recordable(game string) bool {
 
 // autoGames are the games the app catches big plays in by itself (penta,
 // ace, Victory Royale, Beyond Godlike: orchestrator/moments.go).
-var autoGames = map[string]bool{"league": true, "cs2": true, "fortnite": true, "dota2": true}
+var autoGames = map[string]bool{"league": true, "cs2": true, "fortnite": true, "dota2": true, "valorant": true}
 
 // recordingNote is the note when the buffer starts: in a game with auto
 // clips it says the big plays save themselves; elsewhere, which key saves.
@@ -390,7 +391,8 @@ func (m *Manager) save(title string, auto bool) bool {
 		if end := now.Add(after); end.Sub(p.first) <= maxClipSec*time.Second && end.After(p.end) {
 			p.end = end
 		}
-		if auto && !p.auto {
+		// The bigger play names the clip (a triple that became a penta).
+		if auto && (!p.auto || momentScore(title) > momentScore(p.title)) {
 			p.title, p.auto = title, true
 		}
 		return true
@@ -442,7 +444,7 @@ func (m *Manager) finish(rec recorder) {
 	if err == nil {
 		m.session++ // for the end-of-game notice (Follow)
 	}
-	if err == nil && p.auto && p.clean && m.set.AutoPost {
+	if err == nil && p.auto && p.clean && m.set.AutoPost && momentScore(p.title) >= autoMin {
 		m.autoQueue = append(m.autoQueue, clip.ID)
 		if !m.live {
 			m.autoSoonLocked()

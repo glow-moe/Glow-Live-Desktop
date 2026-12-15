@@ -88,19 +88,29 @@ func absDur(d time.Duration) time.Duration {
 func momentScore(title string) int {
 	t := strings.ToUpper(strings.TrimSpace(title))
 	switch {
-	case strings.HasPrefix(t, "PENTA"), strings.HasPrefix(t, "VICTORY ROYALE"):
+	case strings.HasPrefix(t, "PENTA"), strings.HasPrefix(t, "VICTORY ROYALE"), strings.HasPrefix(t, "RAMPAGE"):
 		return 100
 	case strings.HasPrefix(t, "BEYOND GODLIKE"): // Dota: ten kills without dying
 		return 90
-	case strings.HasPrefix(t, "ACE ON"): // CS2: the whole enemy team alone
+	case strings.HasPrefix(t, "ACE ON"): // CS2, VALORANT: the whole enemy team alone
 		return 90
-	case strings.Contains(t, "STEAL"):
+	case strings.HasPrefix(t, "QUADRA"), strings.HasPrefix(t, "ULTRA KILL"), strings.HasPrefix(t, "4K"):
+		return 75
+	case strings.Contains(t, "STEAL"), strings.HasPrefix(t, "CLUTCH"):
 		return 70
 	case strings.HasPrefix(t, "ACE"):
 		return 60
+	case strings.HasPrefix(t, "TRIPLE"), strings.HasPrefix(t, "3K"):
+		return 30
+	case strings.HasPrefix(t, "DOUBLE"):
+		return 15
 	}
 	return 50
 }
+
+// autoMin: plays below this are saved on the PC but never auto-posted (a
+// double or a triple, many a match: Sam 12-15).
+const autoMin = 50
 
 // momentKind groups plays that are "the same again".
 func momentKind(title string) string {
@@ -114,6 +124,12 @@ func momentKind(title string) string {
 		return "godlike"
 	case strings.HasPrefix(t, "ACE ON"):
 		return "cs2-ace"
+	case strings.HasPrefix(t, "RAMPAGE"):
+		return "rampage"
+	case strings.HasPrefix(t, "QUADRA"), strings.HasPrefix(t, "ULTRA KILL"), strings.HasPrefix(t, "4K"):
+		return "quadra"
+	case strings.HasPrefix(t, "CLUTCH"):
+		return "clutch"
 	case strings.Contains(t, "STEAL"):
 		return "steal"
 	case strings.HasPrefix(t, "ACE"):

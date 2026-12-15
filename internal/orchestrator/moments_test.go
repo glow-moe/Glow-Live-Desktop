@@ -6,6 +6,7 @@ import (
 
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
+	"github.com/glow-moe/glow-collector/internal/dota"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
 
@@ -69,5 +70,83 @@ func TestLeagueStealAndAceFlash(t *testing.T) {
 	}
 	if stealLine("stole a Cloud Drake") != "DRAGON STEAL" || stealLine("stole the Elder Dragon") != "ELDER STEAL" {
 		t.Fatal("steal lines")
+	}
+}
+
+// caughtList collects what goes to the clip buffer.
+func caughtList(o *Orchestrator) *[]string {
+	var got []string
+	o.onMoment = func(text string) { got = append(got, text) }
+	return &got
+}
+
+func TestLeagueMultiKills(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	now := time.Unix(1000, 0)
+	var s snapshot.Snapshot
+	s.Me.RiotName, s.Me.ChampName, s.Me.ChampKey = "Melocet", "Ahri", "Ahri"
+	s.Feed = []snapshot.FeedEvent{
+		{Who: "Melocet", Text: "Double Kill", Time: "12:01"},
+		{Who: "Melocet", Text: "Triple Kill", Time: "12:04"},
+		{Who: "Melocet", Text: "Quadra Kill", Time: "12:06"},
+		{Who: "Someone", Text: "Double Kill", Time: "12:30"},
+	}
+	o.leaguePenta(s, now)
+	o.leaguePenta(s, now.Add(time.Second)) // the same feed again: nothing new
+	want := []string{"DOUBLE KILL as Ahri", "TRIPLE KILL as Ahri", "QUADRA KILL as Ahri"}
+	if len(*got) != 3 || (*got)[0] != want[0] || (*got)[1] != want[1] || (*got)[2] != want[2] {
+		t.Fatalf("caught %v", *got)
+	}
+	// Only the quadra shows on Discord.
+	if o.flash.text != "QUADRA KILL as Ahri" {
+		t.Fatalf("flash %q", o.flash.text)
+	}
+}
+
+func TestCS2MultiKills(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	now := time.Unix(1000, 0)
+	r := cs2.Summary{Self: true, Mode: "premier", Map: "de_mirage", Kills: 13, RoundKills: 3}
+	o.cs2Ace(r, now)
+	r.Kills, r.RoundKills = 14, 4
+	o.cs2Ace(r, now.Add(5*time.Second))
+	r.Kills, r.RoundKills = 15, 5
+	o.cs2Ace(r, now.Add(9*time.Second))
+	o.cs2Ace(r, now.Add(12*time.Second)) // round-end frames
+	if len(*got) != 3 || (*got)[0] != "3K on Mirage" || (*got)[1] != "4K on Mirage" || (*got)[2] != "ACE on Mirage" {
+		t.Fatalf("caught %v", *got)
+	}
+	o.cs2Ace(cs2.Summary{Self: true, Mode: "premier", Map: "de_mirage", Kills: 17, RoundKills: 2}, now.Add(time.Minute))
+	if len(*got) != 3 {
+		t.Fatal("two kills is no clip")
+	}
+}
+
+func TestDotaMultiKills(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	now := time.Unix(1000, 0)
+	feed := func(kills, clock int) {
+		o.dotaMulti(dota.Summary{Hero: "pudge", Match: "m1", Kills: kills, Clock: clock}, now)
+	}
+	feed(2, 600) // the app started mid-match: counts from here
+	feed(3, 700)
+	feed(4, 710) // double
+	feed(5, 720) // triple
+	feed(6, 800) // too late: a new run
+	feed(7, 805)
+	feed(9, 810) // two at once: ultra kill... then rampage
+	feed(10, 815)
+	if len(*got) < 4 || (*got)[0] != "DOUBLE KILL as Pudge" || (*got)[1] != "TRIPLE KILL as Pudge" {
+		t.Fatalf("caught %v", *got)
+	}
+	last := (*got)[len(*got)-1]
+	if last != "RAMPAGE as Pudge" {
+		t.Fatalf("last %q (all %v)", last, *got)
+	}
+	if o.flash.text != "RAMPAGE as Pudge" {
+		t.Fatalf("flash %q", o.flash.text)
 	}
 }

@@ -41,6 +41,19 @@ func (o *Orchestrator) flashMoment(key, text string, now time.Time) {
 	o.caught(text)
 }
 
+// catchOnce is a smaller play (a double, a triple): a clip, no Discord flash,
+// once per key.
+func (o *Orchestrator) catchOnce(key, text string, now time.Time) {
+	if o.flashSeen == nil {
+		o.flashSeen = map[string]time.Time{}
+	}
+	if _, seen := o.flashSeen[key]; seen {
+		return
+	}
+	o.flashSeen[key] = now
+	o.caught(text)
+}
+
 // caught hands a big play to the clip buffer (OnMoment), once per moment.
 func (o *Orchestrator) caught(text string) {
 	o.mu.Lock()
@@ -81,6 +94,74 @@ func (o *Orchestrator) dotaGodlike(s dota.Summary, now time.Time) {
 	o.flashMoment("dota:"+match+":godlike", "BEYOND GODLIKE as "+dotaHeroName(s.Hero), now)
 }
 
+// dotaMultiGap: Dota counts a multi-kill while each kill comes within this
+// many seconds of the last.
+const dotaMultiGap = 18
+
+// dotaChain is the member's kills in a row in one match (game clock).
+type dotaChain struct {
+	match       string
+	kills       int // kills seen so far
+	run         int // kills in the current run
+	runStart    int // kills when the run began (names the moment)
+	lastAt      int // game clock of the run's last kill
+	initialized bool
+}
+
+// dotaName is Dota's own name for a run of kills.
+func dotaName(run int) string {
+	switch {
+	case run >= 5:
+		return "RAMPAGE"
+	case run == 4:
+		return "ULTRA KILL"
+	case run == 3:
+		return "TRIPLE KILL"
+	case run == 2:
+		return "DOUBLE KILL"
+	}
+	return ""
+}
+
+// dotaMulti: a double kill up to a rampage, from the kill count and the game
+// clock in Dota's game state (it doesn't say multi-kills itself). Ultra kill
+// and rampage flash on Discord; a double or a triple is a clip alone.
+func (o *Orchestrator) dotaMulti(s dota.Summary, now time.Time) {
+	if s.Hero == "" {
+		return
+	}
+	match := s.Match
+	if match == "" {
+		match = s.Hero
+	}
+	c := &o.dotaRun
+	if !c.initialized || c.match != match || s.Kills < c.kills {
+		// A new match (or the app started mid-match): count from here.
+		*c = dotaChain{match: match, kills: s.Kills, initialized: true}
+		return
+	}
+	for c.kills < s.Kills {
+		c.kills++
+		if c.run > 0 && s.Clock-c.lastAt <= dotaMultiGap {
+			c.run++
+		} else {
+			c.run, c.runStart = 1, c.kills
+		}
+		c.lastAt = s.Clock
+	}
+	name := dotaName(c.run)
+	if name == "" {
+		return
+	}
+	key := fmt.Sprintf("dota:%s:%d:%d", match, c.runStart, min(c.run, 5))
+	line := name + " as " + dotaHeroName(s.Hero)
+	if c.run >= 4 {
+		o.flashMoment(key, line, now)
+	} else {
+		o.catchOnce(key, line, now)
+	}
+}
+
 // withFlash puts a running flash on the status line.
 func (o *Orchestrator) withFlash(a discord.Activity, now time.Time) discord.Activity {
 	if o.flash.text != "" && now.Before(o.flash.until) {
@@ -89,13 +170,25 @@ func (o *Orchestrator) withFlash(a discord.Activity, now time.Time) discord.Acti
 	return a
 }
 
-// cs2Ace flashes an ace: five kills in one round of Competitive or Premier.
+// cs2Ace: a 3K, a 4K or an ace (five) in one round of Competitive or
+// Premier. Each count is a clip once; the ace and the 4K flash on Discord.
+// A round that goes 3K, 4K, ace while the clip still records stays one clip
+// named after the biggest.
 func (o *Orchestrator) cs2Ace(s cs2.Summary, now time.Time) {
-	if !s.Self || s.RoundKills < 5 || (s.Mode != "competitive" && s.Mode != "premier") {
+	if !s.Self || s.RoundKills < 3 || (s.Mode != "competitive" && s.Mode != "premier") {
 		return
 	}
 	// Kills before this round stay the same through the round-end frames.
-	o.flashMoment(fmt.Sprintf("cs2:%s:%d", s.Map, s.Kills-s.RoundKills), "ACE on "+cs2MapName(s.Map), now)
+	key := fmt.Sprintf("cs2:%s:%d", s.Map, s.Kills-s.RoundKills)
+	where := " on " + cs2MapName(s.Map)
+	switch {
+	case s.RoundKills >= 5:
+		o.flashMoment(key, "ACE"+where, now)
+	case s.RoundKills == 4:
+		o.flashMoment(key+":4k", "4K"+where, now)
+	default:
+		o.catchOnce(key+":3k", "3K"+where, now)
+	}
 }
 
 // leaguePenta flashes the member's own big plays from the match feed: a penta
@@ -115,6 +208,12 @@ func (o *Orchestrator) leaguePenta(s snapshot.Snapshot, now time.Time) {
 		switch {
 		case e.Text == "Penta Kill":
 			o.flashMoment(key+":penta", "PENTA KILL"+as, now)
+		case e.Text == "Quadra Kill":
+			o.flashMoment(key+":quadra", "QUADRA KILL"+as, now)
+		case e.Text == "Triple Kill":
+			o.catchOnce(key+":triple", "TRIPLE KILL"+as, now)
+		case e.Text == "Double Kill":
+			o.catchOnce(key+":double", "DOUBLE KILL"+as, now)
 		case e.Text == "scored an Ace":
 			o.flashMoment(key+":ace", "ACE"+as, now)
 		case strings.HasPrefix(e.Text, "stole "):

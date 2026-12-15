@@ -1078,9 +1078,13 @@ type Orchestrator struct {
 	cs2SeenAt, cs2Since time.Time            // CS2 open per Steam, for the restart hint
 	flash               momentFlash          // a big play on the Discord status (moments.go)
 	flashSeen           map[string]time.Time // moments already flashed, by key
+	dotaRun             dotaChain            // the member's kills in a row (moments.go)
 	onStatus            func(Status)         // every status set (clips follow the game)
 	onMoment            func(string)         // each big play, once (clips save it)
-	pcScanAt            time.Time            // last process list read for PcGames (tick goroutine only)
+	valR                valRounds            // VALORANT's rounds, for round clips (valorant_rounds.go)
+	onRound             func(string, int)
+	onRounds            func(string, map[int]string)
+	pcScanAt            time.Time // last process list read for PcGames (tick goroutine only)
 	pcFound             string
 	mirrorsAt           time.Time
 	steamID             uint32 // Steam account id signed in on this machine (0 = none)
@@ -1467,6 +1471,7 @@ func (o *Orchestrator) tick() {
 		if frame, ok := o.ensureDota().Latest(15 * time.Second); ok {
 			if sum := dota.Summarize(frame); sum.Playing {
 				o.dotaGodlike(sum, time.Now())
+				o.dotaMulti(sum, time.Now())
 				st := Status{Game: "dota2", InGame: true, Detail: dotaDetail(sum), AppID: dota.AppID, GameName: "Dota 2", Pushes: o.pushes, Delay: effDelay}
 				o.push(cfg, effDelay, dotaPush{Game: "dota2", Live: true, UpdatedAt: time.Now().UnixMilli(), Raw: frame}, &st)
 				app, named := steamApp(dota.AppID)
@@ -1505,6 +1510,11 @@ func (o *Orchestrator) tick() {
 			o.valMatch.Tick(v)
 			frame.Raw.Match, frame.Raw.Final = o.valMatch.Latest()
 			frame.Raw.Party = o.valMatch.LatestParty()
+			// Round clips: each round put aside, the big ones kept once the
+			// details say which (needs the match details, so only here).
+			mapName, _ := settings.ValorantNames.mapOf(v.MapCode)
+			o.valorantRounds(v, mapName, time.Now())
+			o.valorantKeep(frame.Raw.Final)
 		}
 		o.push(cfg, effDelay, frame, &st)
 		activity, vars := o.valorantStatus(v, settings.ValorantNames, uname)

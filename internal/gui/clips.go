@@ -43,6 +43,10 @@ func (s *Server) wireClips() {
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
 	})
 	s.orch.OnMoment(s.clips.Moment)
+	// VALORANT: each round put aside, the big ones kept once the match's
+	// details are in (orchestrator/valorant_rounds.go, clips/rounds.go).
+	s.orch.OnRound(s.clips.RoundEnd)
+	s.orch.OnRounds(func(session string, keep map[int]string) { go s.clips.KeepRounds(session, keep) })
 	s.clips.SetSite(s.clipSite, func(c clips.Clip) {
 		s.dropQuota()
 		s.mu.Lock()
