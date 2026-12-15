@@ -294,6 +294,9 @@
       .wphead small { font-size: 12.5px; color: #9a7fa8; }
       .wpanel .srow { background: #fdf8fc; }
       .wtext { font-size: 13px; color: #6b5478; padding: 10px 4px; line-height: 1.55; }
+      .popts .potitle { width: 100%; box-sizing: border-box; margin: 6px 0 4px; }
+      .pocover { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+      .pocover .pbtn { padding: 6px 12px; font-size: 12px; }
       .hookrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 4px 10px; }
       .hookrow .hookin { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       .hookrow .btn { flex: none; width: auto; min-width: 0; padding: 8px 16px; }
@@ -483,7 +486,7 @@
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
-              <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first)</small></span>
+              <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first)<br /><span id="clips-used"></span></small></span>
                 <select class="sel" id="clips-maxgb"><option value="5">5 GB</option><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option></select></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
@@ -1240,10 +1243,17 @@
       function postOptions(c) {
         const inner = document.querySelector(".pinner");
         if (!inner || inner.querySelector(".popts")) return;
+        const shot = c.kind === "shot";
         const v = inner.querySelector("video");
         const len = Math.max(1, c.seconds || 1);
+        const was = (c.post && c.post.cut) || {}; // what they picked before a failed try
         const box = el("div", "popts");
-        const head = el("div", "poh", "Post to glow");
+        const head = el("div", "poh", shot ? "Post this screenshot to glow" : "Post to glow");
+        // Their own title (glow's word filter checks it when it goes up).
+        const title = el("input", "sel potitle");
+        title.maxLength = 60;
+        title.placeholder = c.title && c.title !== "Clip" && c.title !== "Screenshot" ? c.title : "Give it a title (optional)";
+        title.value = was.title || "";
         const span = el("span", "pospan");
         const range = (label, val) => {
           const w = el("label", "porange");
@@ -1256,8 +1266,19 @@
           w.append(el("span", "", label), i);
           return [w, i];
         };
-        const [w1, from] = range("Start", 0);
-        const [w2, to] = range("End", len);
+        const [w1, from] = range("Start", was.from || 0);
+        const [w2, to] = range("End", was.to || len);
+        // The cover: the frame the video is on when they press it.
+        let cover = was.cover || 0;
+        const coverRow = el("div", "pocover");
+        const coverBtn = el("button", "pbtn", "Use this frame as the cover");
+        const coverTxt = el("span", "pospan", cover ? "Cover at " + clock(cover) : "Cover: the big moment");
+        coverBtn.onclick = () => {
+          if (!v) return;
+          cover = Math.max(0.1, v.currentTime);
+          coverTxt.textContent = "Cover at " + clock(cover);
+        };
+        coverRow.append(coverBtn, coverTxt);
         const show = () => {
           let a = Number(from.value), b = Number(to.value);
           // At least 3 seconds stay (or the whole clip, when it's shorter).
@@ -1274,12 +1295,16 @@
         const mute = el("input");
         mute.type = "checkbox";
         muteRow.append(mute, el("span", "", "Post it without sound"));
-        const note = el("div", "ponote", "Everyone on glow can watch it for 30 days. It goes up with glow.moe/" + ($("uname").textContent.replace(/^@/, "") || "you") + " in the corner.");
+        mute.checked = !!was.mute;
+        const note = el("div", "ponote", shot ? "Everyone on glow can see it for 30 days." : "Everyone on glow can watch it for 30 days.");
         const go = el("button", "pbtn main", "Post");
         go.onclick = async () => {
           go.disabled = true;
           const a = Number(from.value), b = Number(to.value);
-          const r = await api("clips", { action: "post", id: c.id, from: a > 0.05 ? a : 0, to: b < len - 0.05 ? b : 0, mute: mute.checked });
+          const t = title.value.trim();
+          const r = shot
+            ? await api("clips", { action: "post", id: c.id, title: t })
+            : await api("clips", { action: "post", id: c.id, from: a > 0.05 ? a : 0, to: b < len - 0.05 ? b : 0, mute: mute.checked, title: t, cover: cover >= a && (!b || cover <= b) ? cover : 0 });
           if (r && r.err) {
             note.textContent = r.err;
             go.disabled = false;
@@ -1292,9 +1317,10 @@
         cancel.onclick = () => box.remove();
         const row = el("div", "pacts");
         row.append(go, cancel);
-        box.append(head, w1, w2, span, muteRow, note, row);
+        if (shot) box.append(head, title, note, row);
+        else box.append(head, title, w1, w2, span, coverRow, muteRow, note, row);
         inner.append(box);
-        show();
+        if (!shot) show();
       }
 
       // An action through the app; a "why not" from it shows under the player.
@@ -1350,6 +1376,10 @@
         if (q) $("clips-quota").textContent = q.paused ? "Posting is paused for a bit." : `${q.used} of ${q.limit} posts this month`;
         const clips = r.clips || [];
         $("cnt-pc").textContent = clips.length || "";
+        // How full the folder is, next to its limit.
+        const used = clips.reduce((n, c) => n + (c.bytes || 0), 0);
+        const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(used ? 1 : 0, Math.round(n / 1e6)) + " MB");
+        $("clips-used").textContent = `Using ${gb(used)} of ${$("clips-maxgb").value} GB now`;
         renderGlow(r.glow, clips, force);
         const key = JSON.stringify([q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
@@ -1386,7 +1416,7 @@
         if (c.posted && !c.posted.private) m.push(["Copy share link", async () => { toast((await copyText(c.posted.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }]);
         m.push([c.kind === "shot" ? "Copy picture" : "Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
         if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error"))
-          m.push(["Post to glow", c.kind === "shot" ? act("post", id) : async () => { openLocal(c); postOptions(c); }]);
+          m.push(["Post to glow", async () => { openLocal(c); postOptions(c); }]);
         if (c.posted && c.posted.private) m.push(["Publish", act("publish", id)]);
         if (c.posted && !c.posted.private) m.push(["Open on glow", act("open-post", id)]);
         m.push(["Delete", async () => { if (confirm("Delete this clip from your PC?")) await act("delete", id)(); }, "del"]);
@@ -1411,7 +1441,7 @@
           acts = [["Copy link", copyAct(c.posted.link), "main"], [copyLabel, copyVideo(id)], ["Open on glow ↗", act("open-post", id)], ["Take down", act("unpost", id), "del", "Sure? Take down"], ["Show in folder", act("reveal", id)]];
         else {
           acts = [];
-          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", shot ? act("post", id) : async () => { postOptions(c); return true; }, "main"]);
+          if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", async () => { postOptions(c); return true; }, "main"]);
           acts.push([copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
         }
         const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";

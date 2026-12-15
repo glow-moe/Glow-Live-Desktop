@@ -46,6 +46,21 @@ type PostState struct {
 	Stage string `json:"stage"` // "preparing" | "uploading" | "finishing" | "error"
 	Pct   int    `json:"pct"`
 	Err   string `json:"err,omitempty"`
+	// Offline: it failed because the internet dropped (the app says when
+	// it's back; the member posts it again). Cut: what they had picked, for
+	// the post panel to start from.
+	Offline bool `json:"offline,omitempty"`
+	Cut     *Cut `json:"cut,omitempty"`
+}
+
+// offlineErr: glow.moe or the upload couldn't be reached.
+type offlineErr struct{ msg string }
+
+func (e offlineErr) Error() string { return e.msg }
+
+func isOffline(err error) bool {
+	var o offlineErr
+	return errors.As(err, &o)
 }
 
 // Quota is glow.moe's count of the member's posts (GET /api/live/clips).
@@ -102,6 +117,38 @@ type Cut struct {
 	From float64 `json:"from"`
 	To   float64 `json:"to"`
 	Mute bool    `json:"mute"`
+	// Title: the member's own name for it ("" keeps the app's: "PENTAKILL").
+	// glow.moe's word filter checks it.
+	Title string `json:"title,omitempty"`
+	// Cover: where in the clip its picture is taken, in seconds (0 = the
+	// moment, or the middle).
+	Cover float64 `json:"cover,omitempty"`
+}
+
+// titleFor is what a clip goes up as: the member's title, else the app's.
+func (c Cut) titleFor(meta clipMeta) string {
+	if t := cleanTitle(c.Title); t != "" {
+		return t
+	}
+	if meta.Title == "Clip" || meta.Title == "Screenshot" {
+		return ""
+	}
+	return meta.Title
+}
+
+// cleanTitle: one line, no control characters, 60 at most (glow.moe's size).
+func cleanTitle(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 60 {
+		s = strings.TrimSpace(string(r[:60]))
+	}
+	return s
 }
 
 // span is the part of a clip of seconds long that c keeps, at least a second.
@@ -174,11 +221,16 @@ func (m *Manager) Post(id string, call SiteCall, cut Cut) bool {
 		var posted Posted
 		var err error
 		if meta.Kind == "shot" {
-			posted, err = postShot(dir, id, meta, call, m.nameNow(), progress)
+			posted, err = postShot(dir, id, meta, call, cut, m.nameNow(), progress)
 		} else {
 			posted, err = postClip(dir, id, meta, call, false, cut, m.nameNow(), progress)
 		}
-		m.endPost(dir, id, meta, posted, err)
+		if err == nil {
+			if t := cleanTitle(cut.Title); t != "" {
+				meta.Title = t // the gallery shows their title too
+			}
+		}
+		m.endPost(dir, id, meta, posted, err, &cut, call)
 	}()
 	return true
 }
@@ -267,12 +319,22 @@ func (m *Manager) setPost(id, stage string, pct int) {
 }
 
 // endPost keeps where the clip went, or why it didn't; true when it went.
-func (m *Manager) endPost(dir, id string, meta clipMeta, posted Posted, err error) bool {
+// endPost notes how a post went. cut is the member's own post (nil for
+// auto-post): one that failed offline is remembered and, once glow.moe can
+// be reached again, the member hears about it (they post it again, the app
+// doesn't on its own).
+func (m *Manager) endPost(dir, id string, meta clipMeta, posted Posted, err error, cut *Cut, call SiteCall) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err != nil {
 		applog.Printf("clips: post of %s failed: %v", id, err)
-		m.posting[id] = &PostState{Stage: "error", Err: err.Error()}
+		st := &PostState{Stage: "error", Err: err.Error(), Cut: cut}
+		if cut != nil && isOffline(err) {
+			st.Offline = true
+			st.Err = "The internet dropped, so it didn't post. You'll get a note when you're back online."
+			m.watchOnlineLocked(call)
+		}
+		m.posting[id] = st
 		return false
 	}
 	meta.Posted = &posted
@@ -352,8 +414,12 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 		return Posted{}, err
 	}
 	seconds := to - from
-	// The picture at the moment, when the cut kept it; else the middle.
+	// The picture: the frame the member picked, else the moment when the cut
+	// kept it, else the middle.
 	offset := meta.Offset - from
+	if cut.Cover > 0 {
+		offset = cut.Cover - from
+	}
 	if offset <= 0 || offset > seconds {
 		offset = seconds / 2
 	}
@@ -376,16 +442,12 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 		Error   string `json:"error"`
 		Quota   *Quota `json:"quota"`
 	}
-	title := meta.Title
-	if title == "Clip" {
-		title = ""
-	}
 	status, err := call(http.MethodPost, map[string]any{
-		"action": "start", "game": GameName(meta.Game), "title": title,
+		"action": "start", "game": GameName(meta.Game), "title": cut.titleFor(meta),
 		"seconds": int(seconds + 0.5), "video": vs, "picture": ps, "auto": auto,
 	}, &start)
 	if err != nil {
-		return Posted{}, errors.New("glow.moe can't be reached right now")
+		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
 	}
 	if status != http.StatusOK || start.ID == "" {
 		return Posted{}, errors.New(startError(status, start.Error, start.Quota))
@@ -405,7 +467,9 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 		Link      string `json:"link"`
 		Expires   string `json:"expires"`
 	}
-	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil || status != http.StatusOK || !done.OK {
+	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil {
+		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
+	} else if status != http.StatusOK || !done.OK {
 		return Posted{}, errors.New("glow.moe didn't get the whole clip, try again")
 	}
 	now := time.Now()
@@ -433,6 +497,8 @@ func startError(status int, code string, q *Quota) string {
 		return "Auto-post sent all it may today."
 	case "too-big":
 		return "This clip is too big to post."
+	case "title":
+		return "That title has words glow doesn't allow. Try another one."
 	case "off", "restricted":
 		return "Posting clips isn't open on your account."
 	}
@@ -645,7 +711,7 @@ func putFile(url, path, ctype string, total, done int64, progress func(string, i
 	req.Header.Set("Content-Type", ctype)
 	resp, err := (&http.Client{Timeout: 15 * time.Minute}).Do(req)
 	if err != nil {
-		return errors.New("the upload stopped, check your connection and try again")
+		return offlineErr{"the upload stopped, check your connection and try again"}
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
@@ -694,4 +760,51 @@ func writeMeta(dir, id string, meta clipMeta) error {
 		return err
 	}
 	return os.Rename(tmp, metaFile(dir, id))
+}
+
+// onlineEvery is how often the app looks whether glow.moe is back.
+const onlineEvery = 30 * time.Second
+
+// OnBackOnline is told, once glow.moe can be reached again, which of the
+// member's posts didn't go because the internet dropped (their titles).
+func (m *Manager) OnBackOnline(fn func(titles []string)) {
+	m.mu.Lock()
+	m.onBack = fn
+	m.mu.Unlock()
+}
+
+// watchOnlineLocked looks every onlineEvery until glow.moe answers, then
+// says which posts are waiting. One watch at a time.
+func (m *Manager) watchOnlineLocked(call SiteCall) {
+	if m.watchingOnline || call == nil {
+		return
+	}
+	m.watchingOnline = true
+	go func() {
+		for {
+			time.Sleep(onlineEvery)
+			if status, err := call(http.MethodGet, nil, nil); err == nil && status > 0 && status < 500 {
+				break
+			}
+		}
+		m.mu.Lock()
+		m.watchingOnline = false
+		var titles []string
+		dir := m.libraryDirLocked()
+		for id, st := range m.posting {
+			if st.Stage == "error" && st.Offline {
+				t := id
+				if meta, ok := readMeta(dir, id); ok {
+					t = meta.Title
+				}
+				titles = append(titles, t)
+				st.Err = "You're back online. Post it again when you want."
+			}
+		}
+		fn := m.onBack
+		m.mu.Unlock()
+		if fn != nil && len(titles) > 0 {
+			fn(titles)
+		}
+	}()
 }

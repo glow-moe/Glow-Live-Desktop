@@ -183,7 +183,7 @@ func markShot(ff, src, out string, m mark) error {
 }
 
 // postShot sends a screenshot up: the picture alone.
-func postShot(dir, id string, meta clipMeta, call SiteCall, name string, progress func(stage string, pct int)) (Posted, error) {
+func postShot(dir, id string, meta clipMeta, call SiteCall, cut Cut, name string, progress func(stage string, pct int)) (Posted, error) {
 	ff := FindFFmpeg()
 	if ff == "" {
 		return Posted{}, errors.New("ffmpeg isn't on this PC")
@@ -207,9 +207,9 @@ func postShot(dir, id string, meta clipMeta, call SiteCall, name string, progres
 		Error   string `json:"error"`
 		Quota   *Quota `json:"quota"`
 	}
-	status, err := call(http.MethodPost, map[string]any{"action": "start", "kind": "shot", "game": GameName(meta.Game), "picture": ps}, &start)
+	status, err := call(http.MethodPost, map[string]any{"action": "start", "kind": "shot", "game": GameName(meta.Game), "title": cut.titleFor(meta), "picture": ps}, &start)
 	if err != nil {
-		return Posted{}, errors.New("glow.moe can't be reached right now")
+		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
 	}
 	if status != http.StatusOK || start.ID == "" {
 		if start.Error == "off" {
@@ -228,7 +228,9 @@ func postShot(dir, id string, meta clipMeta, call SiteCall, name string, progres
 		Link    string `json:"link"`
 		Expires string `json:"expires"`
 	}
-	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil || status != http.StatusOK || !done.OK {
+	if status, err := call(http.MethodPost, map[string]string{"action": "done", "id": start.ID}, &done); err != nil {
+		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
+	} else if status != http.StatusOK || !done.OK {
 		return Posted{}, errors.New("glow.moe didn't get the whole screenshot, try again")
 	}
 	now := time.Now()

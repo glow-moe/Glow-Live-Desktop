@@ -302,7 +302,7 @@ func (m *Manager) runAuto() {
 			continue
 		}
 		posted, err := postClip(dir, id, meta, call, true, Cut{}, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
-		if !m.endPost(dir, id, meta, posted, err) {
+		if !m.endPost(dir, id, meta, posted, err, nil, call) {
 			continue
 		}
 		applog.Printf("clips: auto-posted %s (waits for Publish)", id)

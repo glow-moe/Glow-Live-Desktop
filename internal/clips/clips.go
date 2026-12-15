@@ -182,7 +182,10 @@ type Manager struct {
 	autoTimer bool
 	autoBusy  bool
 	site      func() SiteCall
-	onAuto    func(Clip)
+	// Posts that failed offline: glow.moe is being watched for (post.go).
+	watchingOnline bool
+	onBack         func(titles []string)
+	onAuto         func(Clip)
 }
 
 // New makes a manager; nothing records until Allow, the setting and a game.

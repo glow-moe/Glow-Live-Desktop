@@ -55,6 +55,22 @@ func (s *Server) wireClips() {
 			notify("Ready on glow", c.Title+" is waiting for you. Click to publish it.")
 		}
 	})
+	// A post the internet ate: say so once glow.moe answers again. The member
+	// posts it again; the app doesn't on its own (Sam 12-15).
+	s.clips.OnBackOnline(func(titles []string) {
+		s.mu.Lock()
+		notify := s.notify
+		s.clipNoticeAt = time.Now()
+		s.mu.Unlock()
+		if notify == nil {
+			return
+		}
+		what := titles[0] + " didn't post"
+		if len(titles) > 1 {
+			what = fmt.Sprintf("%d clips didn't post", len(titles))
+		}
+		notify("You're back online", what+" while you were offline. Click to post it again.")
+	})
 	// The game ended: what it caught, so nobody forgets the clips are there
 	// (and the auto clips waiting 24 hours).
 	s.clips.OnSession(func(n int) {
@@ -98,12 +114,15 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 			From float64 `json:"from"`
 			To   float64 `json:"to"`
 			Mute bool    `json:"mute"`
+			// The member's own title and cover frame (the post panel).
+			Title string  `json:"title"`
+			Cover float64 `json:"cover"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		ok := false
 		switch body.Action {
 		case "post":
-			ok = s.clips.Post(body.ID, s.clipSite(), clips.Cut{From: body.From, To: body.To, Mute: body.Mute})
+			ok = s.clips.Post(body.ID, s.clipSite(), clips.Cut{From: body.From, To: body.To, Mute: body.Mute, Title: body.Title, Cover: body.Cover})
 			s.dropQuota()
 		case "unpost":
 			ok = s.clips.Unpost(body.ID, s.clipSite())
