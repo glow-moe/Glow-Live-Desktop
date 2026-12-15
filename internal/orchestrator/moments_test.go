@@ -150,3 +150,17 @@ func TestDotaMultiKills(t *testing.T) {
 		t.Fatalf("flash %q", o.flash.text)
 	}
 }
+
+func TestLeagueAramAceIsNoClip(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	var s snapshot.Snapshot
+	s.Me.RiotName, s.Me.ChampName, s.Me.ChampKey = "Nazy", "Taric", "Taric"
+	s.MapName = "Howling Abyss"
+	s.Feed = []snapshot.FeedEvent{{Who: "Nazy", Text: "scored an Ace", Time: "5:02"}, {Who: "Nazy", Text: "Double Kill", Time: "5:02"}}
+	o.leaguePenta(s, time.Unix(1000, 0))
+	if len(*got) != 1 || (*got)[0] != "DOUBLE KILL as Taric" || o.flash.text != "" {
+		t.Fatalf("caught %v flash %q", *got, o.flash.text)
+	}
+}
+

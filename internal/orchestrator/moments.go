@@ -215,7 +215,11 @@ func (o *Orchestrator) leaguePenta(s snapshot.Snapshot, now time.Time) {
 		case e.Text == "Double Kill":
 			o.catchOnce(key+":double", "DOUBLE KILL"+as, now)
 		case e.Text == "scored an Ace":
-			o.flashMoment(key+":ace", "ACE"+as, now)
+			// ARAM (the Howling Abyss, Mayhem too) sends its Ace near every
+			// kill (seen 12-15): no clip and no flash there.
+			if s.MapName != "Howling Abyss" {
+				o.flashMoment(key+":ace", "ACE"+as, now)
+			}
 		case strings.HasPrefix(e.Text, "stole "):
 			o.flashMoment(key+":steal", stealLine(e.Text)+as, now)
 		}
