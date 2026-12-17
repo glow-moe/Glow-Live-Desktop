@@ -35,7 +35,10 @@ type hostedRelease struct {
 
 var (
 	hostedMu sync.Mutex
-	hosted   *hostedRelease // glow.moe's newest release from the last check, if it hosts one
+	hosted   *hostedRelease // the release this app would take, when glow.moe hosts it
+	// hostedDev is glow.moe's newest test build ("v27.1.DEV2", lib/live/releases
+	// dev.json). Only a test build looks at it.
+	hostedDev *hostedRelease
 	// waitFor is how long glow.moe says a release is out before apps install
 	// it on their own (0 until it has said).
 	waitFor time.Duration
@@ -59,6 +62,7 @@ func releaseInfo() (hold []string, latest *hostedRelease, ok bool) {
 	var body struct {
 		Hold       []string       `json:"hold"`
 		Latest     *hostedRelease `json:"latest"`
+		Dev        *hostedRelease `json:"dev"`
 		AfterHours *float64       `json:"autoUpdateAfterHours"`
 	}
 	if json.NewDecoder(resp.Body).Decode(&body) != nil {
@@ -72,6 +76,12 @@ func releaseInfo() (hold []string, latest *hostedRelease, ok bool) {
 		}
 		hostedMu.Unlock()
 	}
+	hostedMu.Lock()
+	hostedDev = usable(body.Dev)
+	if hostedDev != nil && !IsTest(hostedDev.Tag) {
+		hostedDev = nil
+	}
+	hostedMu.Unlock()
 	return body.Hold, usable(body.Latest), true
 }
 

@@ -13,8 +13,10 @@ import (
 	"time"
 )
 
+// releasesAPI is GitHub's newest release (a var so tests can stand in for it).
+var releasesAPI = "https://api.github.com/repos/glow-moe/Glow-Live-Desktop/releases/latest"
+
 const (
-	releasesAPI = "https://api.github.com/repos/glow-moe/Glow-Live-Desktop/releases/latest"
 	// ReleasesPage is where the "download" button sends the user.
 	// ReleasesPage is where the "download" button sends people: glow.moe's L!VE
 	// page, whose buttons go wherever releases live.
@@ -22,38 +24,59 @@ const (
 )
 
 // Check reports the latest published release, when it was published, and
-// whether `current` is behind it. A dev build (anything not starting with "v")
-// returns available=false: those are test builds and must not nag the person
-// running them.
+// whether `current` is behind it. A local build (anything not starting with
+// "v") returns available=false and never nags the person running it.
+//
+// A test build ("v27.1.DEV1", handed to a few testers) also follows glow.moe's
+// test channel: it takes a newer test build from there, and the real release
+// once that's out (v27.1 sorts above every v27.1.DEVn). Release builds never
+// look at the test channel, so a test build reaches nobody else.
 func Check(current string) (latest string, published time.Time, available bool) {
 	if !IsRelease(current) {
 		return "", time.Time{}, false
 	}
+	var pick *hostedRelease
 	// glow.moe first: a release it hosts is the one to take.
-	if _, r, ok := releaseInfo(); ok {
+	if _, r, ok := releaseInfo(); ok && r != nil {
+		pick, latest, published = r, r.Tag, r.PublishedAt
+	} else {
+		latest, published = githubLatest()
+	}
+	if IsTest(current) {
 		hostedMu.Lock()
-		hosted = r
+		d := hostedDev
 		hostedMu.Unlock()
-		if r != nil {
-			return r.Tag, r.PublishedAt, cmpVer(current, r.Tag) < 0
+		if d != nil && (latest == "" || cmpVer(d.Tag, latest) > 0) {
+			pick, latest, published = d, d.Tag, d.PublishedAt
 		}
 	}
+	hostedMu.Lock()
+	hosted = pick
+	hostedMu.Unlock()
+	if latest == "" {
+		return "", time.Time{}, false
+	}
+	return latest, published, cmpVer(current, latest) < 0
+}
+
+// githubLatest is the newest release on GitHub ("" when it can't be reached).
+func githubLatest() (string, time.Time) {
 	resp, err := (&http.Client{Timeout: 8 * time.Second}).Get(releasesAPI)
 	if err != nil {
-		return "", time.Time{}, false
+		return "", time.Time{}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", time.Time{}, false
+		return "", time.Time{}
 	}
 	var body struct {
 		TagName     string    `json:"tag_name"`
 		PublishedAt time.Time `json:"published_at"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.TagName == "" {
-		return "", time.Time{}, false
+		return "", time.Time{}
 	}
-	return body.TagName, body.PublishedAt, cmpVer(current, body.TagName) < 0
+	return body.TagName, body.PublishedAt
 }
 
 // notesURL is one release on GitHub, for its notes.
@@ -126,6 +149,11 @@ func Held(tag string) bool {
 // IsRelease reports whether a build label is a numbered release ("v26.9"),
 // as opposed to a dev or test build, which never updates itself.
 func IsRelease(version string) bool { return strings.HasPrefix(version, "v") }
+
+// IsTest reports whether a build label is a test build ("v27.1.DEV1").
+func IsTest(version string) bool {
+	return IsRelease(version) && strings.Contains(strings.ToUpper(version), ".DEV")
+}
 
 // Compare orders two release labels ("v26.9.1" < "v26.10"): -1, 0 or 1.
 func Compare(a, b string) int { return cmpVer(strings.TrimSpace(a), strings.TrimSpace(b)) }

@@ -74,23 +74,20 @@ func (s *Server) wireClips() {
 		}
 		notify("You're back online", what+" while you were offline. Click to post it again.")
 	})
-	// The game ended: what it caught, so nobody forgets the clips are there
-	// (and the auto clips waiting 24 hours).
+	// The game ended with clips: the window comes up on Clips, so nobody forgets
+	// they're there (and the auto clips waiting 24 hours). No notice to click
+	// first (Sam 12-17).
 	s.clips.OnSession(func(n int) {
-		s.mu.Lock()
-		notify := s.notify
-		s.mu.Unlock()
-		if notify == nil {
+		if n <= 0 {
 			return
 		}
-		what := "1 big play"
-		if n > 1 {
-			what = fmt.Sprintf("%d big plays", n)
-		}
 		s.mu.Lock()
-		s.clipNoticeAt = time.Now()
+		s.openClips = true
+		show := s.showWindow
 		s.mu.Unlock()
-		notify("Clipped this game", what+" saved. Click to watch and post them.")
+		if show != nil {
+			show()
+		}
 	})
 	// No notice per clip mid-match: the click sound says it, the game's end
 	// says how many.
