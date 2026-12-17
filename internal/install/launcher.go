@@ -143,6 +143,10 @@ func installFrom(self, version string) bool {
 		if copyExe(self, Target()) != nil {
 			return false
 		}
+		// The copy running now (a tester's 26.12 when they open a test build)
+		// must go, or the launcher started below finds it, wakes it and leaves,
+		// and the new build never runs.
+		quitRunningCopy()
 	} else if !exists(Target()) {
 		if copyExe(self, Target()) != nil {
 			return false
