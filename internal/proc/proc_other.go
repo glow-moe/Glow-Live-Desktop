@@ -9,3 +9,6 @@ func Running(...string) bool { return false }
 
 // Names is Windows and macOS only.
 func Names() map[string]bool { return nil }
+
+// WindowTitles is Windows only.
+func WindowTitles(...string) []string { return nil }

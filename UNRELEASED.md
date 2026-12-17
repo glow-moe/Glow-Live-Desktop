@@ -8,3 +8,4 @@ and gets cleared.
 - Opening a newer download while the app runs now replaces it, instead of bringing the old one back.
 - Linking: a Cancel under "Waiting for browser…", so a closed or lost glow.moe page doesn't leave you stuck; Link with browser starts a new one.
 - Opened from a download, the app comes up on screen and in front instead of only in the tray.
+- Java Minecraft (and Lunar, Badlion, Feather, LabyMod) counts as a game: F8 clips work there and it shows as Minecraft. On SplitCraft, SplitCraft's own card stays.

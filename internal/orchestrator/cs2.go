@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
 	"github.com/glow-moe/glow-collector/internal/gsi"
@@ -234,6 +235,45 @@ func (o *Orchestrator) pcGame(list map[string]string) (string, bool) {
 				best, o.pcFound = exe, name
 			}
 		}
+		// Java Minecraft runs as javaw.exe, like any Java program, so the exe
+		// can't name it: its window can ("Minecraft 1.21.4", a client's own).
+		if o.pcFound == "" && (running["javaw.exe"] || running["java.exe"]) {
+			for _, t := range proc.WindowTitles("javaw.exe", "java.exe") {
+				if minecraftWindow(t) {
+					o.pcFound = javaMinecraft
+					break
+				}
+			}
+		}
 	}
 	return o.pcFound, o.pcFound != ""
+}
+
+// javaMinecraft is the name a Java Minecraft window gets (the same one the
+// site's list gives Bedrock's exe, so glow.moe takes it).
+const javaMinecraft = "Minecraft"
+
+// minecraftWindow: the game's own window ("Minecraft 1.21.4", "Minecraft*
+// 1.21.4 - Multiplayer") or one of the clients people play it in. The
+// launcher ("Minecraft Launcher") is not the game.
+func minecraftWindow(title string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	if strings.HasPrefix(t, "minecraft launcher") {
+		return false
+	}
+	if strings.HasPrefix(t, "minecraft") {
+		return true
+	}
+	for _, c := range []string{"lunar client", "badlion minecraft client", "feather client", "labymod"} {
+		if strings.HasPrefix(t, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// onSplitcraft: the SplitCraft plugin says this player is on the server. That
+// beats a plain "Minecraft" seen on the PC, whose card says much less.
+func (o *Orchestrator) onSplitcraft(cfg config.Config, uid string) bool {
+	return cfg.SplitcraftPresence && cfg.Token != "" && uid != "" && o.readMirrors(cfg.Endpoint, uid).splitOK
 }

@@ -40,3 +40,6 @@ func Running(names ...string) bool {
 	}
 	return false
 }
+
+// WindowTitles is Windows only.
+func WindowTitles(...string) []string { return nil }

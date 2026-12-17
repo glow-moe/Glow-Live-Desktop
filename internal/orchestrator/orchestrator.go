@@ -1680,7 +1680,7 @@ func (o *Orchestrator) tick() {
 
 	// A game outside Steam, spotted by its exe (the site's list). Only to the
 	// site: Discord already shows these games by itself.
-	if title, ok := o.pcGame(settings.PcGames); ok {
+	if title, ok := o.pcGame(settings.PcGames); ok && !(title == javaMinecraft && o.onSplitcraft(cfg, uid)) {
 		st := Status{Game: "pc", InGame: true, Detail: title, GameName: title, Pushes: o.pushes, Delay: effDelay}
 		push := pcPayload{Game: "pc", Title: title, UpdatedAt: time.Now().UnixMilli()}
 		o.push(cfg, effDelay, push, &st)
