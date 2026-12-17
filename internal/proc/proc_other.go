@@ -12,3 +12,9 @@ func Names() map[string]bool { return nil }
 
 // WindowTitles is Windows only.
 func WindowTitles(...string) []string { return nil }
+
+// FullscreenFront is Windows only.
+func FullscreenFront() (uint32, string, bool) { return 0, "", false }
+
+// ExeOf is Windows only.
+func ExeOf(uint32) string { return "" }

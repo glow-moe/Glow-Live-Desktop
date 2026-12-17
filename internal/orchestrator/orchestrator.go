@@ -1087,21 +1087,26 @@ type Orchestrator struct {
 	onRounds            func(string, map[int]string)
 	pcScanAt            time.Time // last process list read for PcGames (tick goroutine only)
 	pcFound             string
-	mirrorsAt           time.Time
-	steamID             uint32 // Steam account id signed in on this machine (0 = none)
-	steamIDAt           time.Time
-	steamSnap           steam.Snap // last good Steam answer
-	steamSnapAt         time.Time  // when that answer arrived
-	steamPollAt         time.Time  // when the endpoint was last asked
-	steamForced         int        // appid the poll interval was last skipped for
-	steamLocalID        int        // what the machine reported last tick, for quit detection
-	steamGameID         int        // appid the current session is for
-	steamGameAt         time.Time  // when that game first appeared
-	startMs             int64
-	lastPresence        time.Time
-	presenceOn          bool
-	lastPushAt          time.Time
-	outdated            bool
+	// The full-screen fallback (fullscreen.go), tick goroutine only.
+	fsScanAt     time.Time
+	fsPID        uint32
+	fsExe        string
+	fsName       string
+	mirrorsAt    time.Time
+	steamID      uint32 // Steam account id signed in on this machine (0 = none)
+	steamIDAt    time.Time
+	steamSnap    steam.Snap // last good Steam answer
+	steamSnapAt  time.Time  // when that answer arrived
+	steamPollAt  time.Time  // when the endpoint was last asked
+	steamForced  int        // appid the poll interval was last skipped for
+	steamLocalID int        // what the machine reported last tick, for quit detection
+	steamGameID  int        // appid the current session is for
+	steamGameAt  time.Time  // when that game first appeared
+	startMs      int64
+	lastPresence time.Time
+	presenceOn   bool
+	lastPushAt   time.Time
+	outdated     bool
 	// Stream-snipe delay: snapshots wait here and go out delaySec later, so the
 	// public live page runs behind the stream. The local OBS overlay is not
 	// delayed (it is part of the stream itself).
@@ -1691,6 +1696,14 @@ func (o *Orchestrator) tick() {
 
 	// No game this tick: keep sending the delayed tail of the last one.
 	o.drainDelayed(cfg, effDelay)
+
+	// A game nothing above knows, filling the screen: clips and F8 only.
+	// Below the SplitCraft check, which knows more about a Minecraft there.
+	if name, ok := o.fullscreenGame(); ok && !o.onSplitcraft(cfg, uid) {
+		o.clearPresence()
+		o.set(Status{Game: "fullscreen", InGame: true, Detail: name + " · clips only", GameName: name, Pushes: o.pushes, Delay: effDelay})
+		return
+	}
 
 	// No game running, so mirror what the other glow sources say you're doing
 	// (the SplitCraft plugin's roster, the browser extension's "now watching")
