@@ -4,6 +4,7 @@ package pair
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,14 @@ type statusResp struct {
 // Run performs the whole flow and returns the push token, or an error/timeout.
 // onCode gets the code to show while the page waits for it (nil: not shown).
 func Run(base string, onCode func(string)) (string, error) {
+	return RunCtx(context.Background(), base, onCode)
+}
+
+// ErrCanceled: the person canceled the link while it waited for approval.
+var ErrCanceled = errors.New("link canceled")
+
+// RunCtx is Run that stops waiting when ctx ends (the app's Cancel).
+func RunCtx(ctx context.Context, base string, onCode func(string)) (string, error) {
 	sr, err := start(base)
 	if err != nil {
 		return "", err
@@ -62,7 +71,11 @@ func Run(base string, onCode func(string)) (string, error) {
 
 	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
-		time.Sleep(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			return "", ErrCanceled
+		case <-time.After(2 * time.Second):
+		}
 		fmt.Print(".")
 		st, err := poll(base, sr.ID, sr.Secret)
 		if err != nil {

@@ -208,6 +208,7 @@ func supervise(version string) bool {
 		}
 		started := time.Now()
 		applog.Printf("launcher %s starts %s %v", version, ver, child)
+		allowForeground()
 		cmd := exec.Command(versionExe(dir, ver), child...)
 		code, err := run(cmd)
 		if err != nil && code < 0 {

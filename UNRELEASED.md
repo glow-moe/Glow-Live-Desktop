@@ -6,3 +6,5 @@ and gets cleared.
 
 - When a game ends with clips, the app opens on Clips right away instead of showing a notice.
 - Opening a newer download while the app runs now replaces it, instead of bringing the old one back.
+- Linking: a Cancel under "Waiting for browser…", so a closed or lost glow.moe page doesn't leave you stuck; Link with browser starts a new one.
+- Opened from a download, the app comes up on screen and in front instead of only in the tray.

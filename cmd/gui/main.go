@@ -152,10 +152,19 @@ func main() {
 	// A boot launch carries --hidden (see internal/autostart) so it starts in the
 	// tray; a manual double-click has no flag and shows the window.
 	startHidden := cfg.StartHidden
+	// Opened from a download (a first install, or a test build over the app):
+	// always on screen and in front, never only in the tray.
+	fromDownload := false
 	for _, a := range os.Args[1:] {
 		if a == "--hidden" {
 			startHidden = true
 		}
+		if a == "--moved" {
+			fromDownload = true
+		}
+	}
+	if fromDownload {
+		startHidden = false
 	}
 
 	srv := gui.NewServer(cfg, version)
@@ -202,6 +211,8 @@ func main() {
 		if startHidden {
 			// Quietly: a start with the computer shows nothing on screen.
 			startInTray(w.Window())
+		} else if fromDownload {
+			showWindow(w.Window())
 		}
 	})
 	// Auto-tuck into the tray once the collector starts pushing. The server fires

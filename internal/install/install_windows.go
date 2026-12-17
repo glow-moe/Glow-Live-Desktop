@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -30,7 +31,19 @@ func samePath(a, b string) bool {
 }
 
 // detach is a no-op here: a started copy outlives this one anyway.
-func detach(*exec.Cmd) {}
+func detach(*exec.Cmd) { allowForeground() }
+
+var procAllowSetForeground = syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+
+// allowForeground lets the process started next bring its window to the
+// front. Windows keeps a process that wasn't clicked from doing that, and the
+// app is two starts away from the download someone double-clicked (download,
+// launcher, app): without this its first window opened behind everything or
+// only in the tray.
+func allowForeground() {
+	const asfwAny = ^uintptr(0) // ASFW_ANY
+	_, _, _ = procAllowSetForeground.Call(asfwAny)
+}
 
 // shutdownMark is touched by the app when Windows signs out or shuts down, so
 // the launcher doesn't take the app being ended for a crash.

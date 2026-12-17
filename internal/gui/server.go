@@ -4,8 +4,10 @@
 package gui
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -81,6 +83,7 @@ type Server struct {
 	// The last tray notice was about clips (when), and the window should open
 	// Clips on its next look (the notice was clicked).
 	clipNoticeAt time.Time
+	linkCancel   context.CancelFunc // stops the browser link while it waits
 	openClips    bool
 	pushTimer    *time.Timer // the cloud save of the settings, just after a change (prefs.go)
 	quotaAt      time.Time
@@ -964,6 +967,9 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 		Token   string `json:"token"`
 		Browser bool   `json:"browser"`
 		Unlink  bool   `json:"unlink"`
+		// Cancel: stop waiting for the browser (the page was closed or lost);
+		// Link with browser then starts a fresh one.
+		Cancel bool `json:"cancel"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
@@ -984,6 +990,18 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Cancel {
+		s.mu.Lock()
+		if s.linkCancel != nil {
+			s.linkCancel()
+			s.linkCancel = nil
+		}
+		s.linking, s.linkCode = false, ""
+		s.mu.Unlock()
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+
 	// Browser authorize flow: open glow.moe, poll for the token in the background.
 	if body.Browser {
 		s.mu.Lock()
@@ -995,13 +1013,22 @@ func (s *Server) hLink(w http.ResponseWriter, r *http.Request) {
 		s.linking = true
 		s.wasUnlinked = false
 		base := pair.BaseFrom(s.cfg.Endpoint)
+		ctx, cancel := context.WithCancel(context.Background())
+		s.linkCancel = cancel
 		s.mu.Unlock()
 		go func() {
-			tok, err := pair.Run(base, func(code string) {
+			defer cancel()
+			tok, err := pair.RunCtx(ctx, base, func(code string) {
 				s.mu.Lock()
-				s.linkCode = code
+				if ctx.Err() == nil {
+					s.linkCode = code
+				}
 				s.mu.Unlock()
 			})
+			if errors.Is(err, pair.ErrCanceled) || ctx.Err() != nil {
+				applog.Printf("link canceled")
+				return // Cancel already put the button back
+			}
 			if err != nil {
 				applog.Printf("link failed: %v", err)
 			} else {

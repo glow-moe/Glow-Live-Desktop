@@ -406,6 +406,7 @@
         Your secure code, just in case:
         <b id="link-code"></b>
       </div>
+      <a href="#" id="link-cancel" class="slink hide" style="display:block; text-align:center; margin-top:8px">Cancel</a>
     </div>
 
     <!-- ── Linked: who, what's live, start/stop, the last clip ── -->
@@ -756,7 +757,17 @@
       $("btn-browser").onclick = async () => {
         $("btn-browser").disabled = true;
         $("btn-browser").textContent = "Waiting for browser…";
+        $("link-cancel").classList.remove("hide");
         await api("link", { browser: true });
+      };
+      // Lost or closed the glow.moe page: stop waiting, Link starts a new one.
+      $("link-cancel").onclick = async (e) => {
+        e.preventDefault();
+        await api("link", { cancel: true });
+        $("link-cancel").classList.add("hide");
+        $("link-code-box").classList.add("hide");
+        $("btn-browser").textContent = "Link with browser";
+        $("btn-browser").disabled = false;
       };
 
       // ── Control (single toggle: Stop while running, Start when stopped) ──
@@ -2104,6 +2115,7 @@
         $("unlinked-note").classList.toggle("hide", !s.wasUnlinked || !!s.linking);
         $("link-code").textContent = s.linkCode || "";
         $("link-code-box").classList.toggle("hide", !(s.linking && s.linkCode));
+        $("link-cancel").classList.toggle("hide", !s.linking);
         if (s.linking) {
           $("btn-browser").textContent = "Waiting for browser…";
           $("btn-browser").disabled = true;

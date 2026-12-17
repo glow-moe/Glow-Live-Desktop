@@ -45,6 +45,9 @@ func samePath(a, b string) bool {
 
 // detach starts the launcher in a session of its own, so closing the terminal
 // the download was opened from doesn't take the app with it.
+// allowForeground is Windows only (a Linux window comes up in front).
+func allowForeground() {}
+
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
