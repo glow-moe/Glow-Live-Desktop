@@ -81,6 +81,10 @@
       .update a { color: #b8620a; font-weight: 800; text-decoration: none; white-space: nowrap; }
       .update .acts { margin-left: auto; display: flex; gap: 10px; align-items: center; }
       .update .later { color: #a8875f; font-weight: 700; }
+      /* In the Clips and Settings windows the same note rides their top row. */
+      .upslot:empty { display: none; }
+      .row .upslot { margin-left: 14px; }
+      .row .upslot .update { margin: 0; padding: 6px 12px; }
       .iconbtn {
         width: 30px; height: 30px; flex: 0 0 auto; border-radius: 999px; cursor: pointer;
         font-size: 15px; font-weight: 800; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee;
@@ -377,6 +381,7 @@
     </div>
 
     <!-- ── Update banner (shown only when a newer release is out) ── -->
+    <div class="upslot" id="upslot-main"></div>
     <div class="update hide" id="update-banner">
       <span id="update-text">A newer version is out.</span>
       <span class="acts">
@@ -468,6 +473,7 @@
       <div class="row" style="margin-bottom:6px">
         <button class="iconbtn" id="clips-back" title="Close">←</button>
         <div class="uname" style="font-size:15px">Clips</div>
+        <div class="upslot" id="upslot-clips"></div>
         <a href="#" id="clips-folder" class="slink" style="margin:0 0 0 auto">Open folder ↗</a>
       </div>
       <div class="sgrid">
@@ -580,6 +586,7 @@
       <div class="row" style="margin-bottom:6px">
         <button class="iconbtn" id="btn-back" title="Close">←</button>
         <div class="uname" style="font-size:15px">Settings</div>
+        <div class="upslot" id="upslot-settings"></div>
       </div>
       <div class="sgrid">
         <nav class="snav">
@@ -782,6 +789,23 @@
         e.preventDefault();
         api("open-settings");
       };
+
+      // ── The update note goes where the eye is: the top row of Clips or
+      //    Settings while one is open, else its place on the main card. One
+      //    element, moved, so its buttons work the same everywhere. ──
+      function placeUpdate() {
+        const b = $("update-banner");
+        const open = !$("panel-clips").classList.contains("hide") ? "upslot-clips"
+          : !$("panel-settings").classList.contains("hide") ? "upslot-settings" : "";
+        const slot = open ? $(open) : $("upslot-main");
+        if (open) {
+          if (b.parentElement !== slot) slot.appendChild(b);
+        } else if (b.parentElement !== slot.parentElement || b.previousElementSibling !== slot) {
+          slot.after(b);
+        }
+      }
+      new MutationObserver(placeUpdate).observe($("panel-clips"), { attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(placeUpdate).observe($("panel-settings"), { attributes: true, attributeFilter: ["class"] });
 
       // ── Update banner: "Update now" self-updates in place and restarts. If
       //    that can't happen (offline, no write access), it falls back to the
@@ -2110,6 +2134,7 @@
         } else {
           $("update-banner").classList.add("hide");
         }
+        placeUpdate();
         const linked = s.linked;
         applyView(linked);
         $("unlinked-note").classList.toggle("hide", !s.wasUnlinked || !!s.linking);
