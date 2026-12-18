@@ -191,6 +191,7 @@ type recorder interface {
 	audio() bool
 	alive() bool
 	errText() string
+	detail() string // the end of ffmpeg's output, for the log
 	stop()
 }
 
@@ -213,7 +214,10 @@ type Manager struct {
 	game      string
 	live      bool
 	rec       recorder
-	encName   string // the encoder that worked last time, tried first
+	encName   string     // the encoder that worked last time, tried first
+	recAt     time.Time  // when rec started
+	guard     crashGuard // what keeps crashing on this PC (fallback.go)
+	noted     string     // the game the "Recording" note was shown for, once each
 	stopAt    time.Time
 	retryAt   time.Time
 	diskAt    time.Time // last look at the free space (diskLowLocked)
@@ -330,9 +334,12 @@ func (m *Manager) SetSettings(s Settings) {
 		m.shotOff, m.shotKey = nil, ""
 	}
 	// Sound changes need a new buffer; it starts again on the next apply.
-	if m.rec != nil && (m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic || m.set.Quality != s.Quality) && m.pending == nil && !m.saving {
-		m.rec.stop()
-		m.rec = nil
+	if m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic || m.set.Quality != s.Quality {
+		m.guard = crashGuard{} // the member changed something: everything gets its try again
+		if m.rec != nil && m.pending == nil && !m.saving {
+			m.rec.stop()
+			m.rec = nil
+		}
 	}
 	m.set = s
 	m.mu.Unlock()
@@ -569,9 +576,12 @@ func (m *Manager) apply() {
 		if e := m.rec.errText(); e != "" {
 			m.lastErr = e
 		}
+		why, enc, lived := m.rec.detail(), m.rec.encoder(), time.Since(m.recAt)
+		wait := m.guard.died(enc, m.rec.audio(), lived, why)
+		applog.Printf("clips: the recorder stopped by itself after %s (%s, audio %v), again in %s: %s", lived.Round(time.Second), enc, m.rec.audio(), wait, why)
 		m.rec.stop()
 		m.rec = nil
-		m.retryAt = time.Now().Add(30 * time.Second)
+		m.retryAt = time.Now().Add(wait)
 	}
 	if m.live {
 		m.stopAt = time.Time{}
@@ -588,6 +598,7 @@ func (m *Manager) apply() {
 		return
 	}
 	if m.rec == nil {
+		m.noted = "" // the game is over: the next one gets its note
 		return
 	}
 	if m.stopAt.IsZero() {
@@ -614,8 +625,15 @@ func (m *Manager) startLocked() {
 	}
 	m.starting = true
 	prefer, audio, quality := m.encName, soundPick{game: m.set.Audio, out: m.set.Out, mic: m.set.Mic}, m.set.Quality
+	if m.guard.mute {
+		audio.game, audio.mic = false, ""
+	}
+	skip := map[string]bool{}
+	for k := range m.guard.bad {
+		skip[k] = true
+	}
 	go func() {
-		rec, err := startRecorder(ff, prefer, audio, quality)
+		rec, err := startRecorder(ff, prefer, skip, audio, quality)
 		m.mu.Lock()
 		m.starting = false
 		if err != nil {
@@ -631,14 +649,19 @@ func (m *Manager) startLocked() {
 			rec.stop()
 			return
 		}
-		m.rec = rec
+		m.rec, m.recAt = rec, time.Now()
 		m.focus = nil
-		if m.set.Toast {
+		// Once a game, not each time the recorder has to start again.
+		if g := m.clipGameLocked(); m.set.Toast && m.noted != g {
+			m.noted = g
 			go showToast(recordingNote(m.game, m.clipGameLocked(), m.hotkey))
 		}
 		go m.watchFocus(rec)
 		m.encName = rec.encoder()
 		m.lastErr = ""
+		if m.guard.mute {
+			m.lastErr = "Recording without sound: the sound kept stopping the recorder"
+		}
 		game := m.game
 		m.mu.Unlock()
 		applog.Printf("clips: buffer on (%s, audio %v) for %s", rec.encoder(), rec.audio(), game)

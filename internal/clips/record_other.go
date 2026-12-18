@@ -22,7 +22,7 @@ func DefaultDir() string {
 
 func hideWindow(*exec.Cmd) {}
 
-func startRecorder(string, string, soundPick, string) (recorder, error) {
+func startRecorder(string, string, map[string]bool, soundPick, string) (recorder, error) {
 	return nil, errors.New("clips record on Windows only")
 }
 

@@ -81,6 +81,7 @@ func (fakeRec) encoder() string { return "test" }
 func (fakeRec) audio() bool     { return false }
 func (fakeRec) alive() bool     { return true }
 func (fakeRec) errText() string { return "" }
+func (fakeRec) detail() string  { return "" }
 func (fakeRec) stop()           {}
 
 func TestClipNames(t *testing.T) {

@@ -14,3 +14,5 @@ and gets cleared.
 - The full-screen fallback waits 10 seconds and ignores screenshot tools, so taking a snip no longer starts recording.
 - Minecraft and other games known only by name: the green dot no longer sits on the text, and the name shows once.
 - The small window can be moved anywhere and stays there, and it no longer hangs off the edge when Windows display scaling is above 100%.
+- Clips: when the graphics card's recorder keeps crashing on a PC, the app moves to the next one (the CPU last, then without sound) instead of restarting forever; the reason goes in the log.
+- The "Recording" note shows once per game.

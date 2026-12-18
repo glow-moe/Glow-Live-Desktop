@@ -57,7 +57,7 @@ type encoder struct {
 var encoders = []encoder{
 	{name: "NVIDIA NVENC", fps: 60, args: []string{"-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
 	{name: "AMD AMF", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
-	{name: "AMD AMF", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
+	{name: "AMD AMF (copied)", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
 	{name: "Intel Quick Sync", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
 	// No GPU encoder: 720p30 on the CPU, on at most 4 threads with the
 	// superfast preset (measured 12-15 on a real clip: about a third less
@@ -96,8 +96,6 @@ func withQuality(e encoder, q string) encoder {
 	}
 	return out
 }
-
-const cpuEncoder = "CPU (x264)"
 
 func (e encoder) grab() string {
 	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
@@ -170,6 +168,16 @@ func (r *winRecorder) errText() string {
 	return r.err
 }
 
+// detail is the end of what ffmpeg said, for the log.
+func (r *winRecorder) detail() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s := lastLines(r.tail.Bytes(), 6); s != "" {
+		return s
+	}
+	return r.err
+}
+
 func (r *winRecorder) stop() {
 	r.mu.Lock()
 	r.dead = true
@@ -203,11 +211,16 @@ func (t tailWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func startRecorder(ff, prefer string, pick soundPick, quality string) (recorder, error) {
+// startRecorder starts the buffer with the first encoder that takes a few
+// frames, prefer first. skip are the ones that crashed here (crashGuard).
+func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, quality string) (recorder, error) {
 	var enc *encoder
 	var errs []string
 	order := make([]encoder, 0, len(encoders))
 	for _, e := range encoders {
+		if skip[e.name] {
+			continue
+		}
 		e = withQuality(e, quality)
 		if e.name == prefer {
 			order = append([]encoder{e}, order...)
