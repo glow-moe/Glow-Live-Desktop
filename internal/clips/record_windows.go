@@ -155,6 +155,7 @@ type winRecorder struct {
 func (r *winRecorder) ringDir() string { return r.dir }
 func (r *winRecorder) encoder() string { return r.enc }
 func (r *winRecorder) audio() bool     { return r.sound != nil }
+func (r *winRecorder) mic() bool       { return r.sound != nil && r.sound.hasMic }
 
 func (r *winRecorder) alive() bool {
 	r.mu.Lock()

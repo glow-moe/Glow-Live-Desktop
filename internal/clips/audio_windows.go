@@ -15,6 +15,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/glow-moe/glow-collector/internal/applog"
 )
 
 // Sound for the buffer: WASAPI, with raw COM calls so the app needs no audio
@@ -198,6 +200,7 @@ type source struct {
 	rate, channels int
 	isFloat        bool
 	bits, block    int
+	what           string // for the log
 
 	mu  sync.Mutex
 	buf []float32 // interleaved, at the device's rate and channels
@@ -213,7 +216,10 @@ type source struct {
 // openSource opens an output for loopback (mic false) or a mic, by id ("" =
 // the default one).
 func openSource(id string, mic bool) (*source, error) {
-	s := &source{ready: make(chan error, 1), quit: make(chan struct{})}
+	s := &source{ready: make(chan error, 1), quit: make(chan struct{}), what: "the game's sound"}
+	if mic {
+		s.what = "the mic"
+	}
 	s.wg.Add(1)
 	go s.thread(id, mic)
 	if err := <-s.ready; err != nil {
@@ -334,6 +340,7 @@ func (s *source) sample(b []byte) float32 {
 func (s *source) capturing() {
 	keep := s.rate * s.channels * 2
 	step := s.bits / 8
+	told := false
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -358,7 +365,15 @@ func (s *source) capturing() {
 				raw := unsafe.Slice(data, int(frames)*s.block)
 				for f := 0; f < int(frames); f++ {
 					for c := 0; c < s.channels; c++ {
-						got[f*s.channels+c] = s.sample(raw[f*s.block+c*step:])
+						v := s.sample(raw[f*s.block+c*step:])
+						if c, ok := cleanSample(v); !ok {
+							v = c
+							if !told {
+								told = true
+								applog.Printf("clips: %s sent a sound value that isn't a number, left out from here on", s.what)
+							}
+						}
+						got[f*s.channels+c] = v
 					}
 				}
 			}
@@ -497,11 +512,7 @@ func (s *sound) pump(w io.Writer) {
 		out = out[:0]
 		for _, f := range mix {
 			for _, v := range f {
-				if v > 1 {
-					v = 1
-				} else if v < -1 {
-					v = -1
-				}
+				v, _ = cleanSample(v)
 				out = binary.LittleEndian.AppendUint32(out, math.Float32bits(v))
 			}
 		}

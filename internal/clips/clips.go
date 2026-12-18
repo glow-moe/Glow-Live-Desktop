@@ -189,6 +189,7 @@ type recorder interface {
 	ringDir() string
 	encoder() string
 	audio() bool
+	mic() bool // the mic is in the sound
 	alive() bool
 	errText() string
 	detail() string // the end of ffmpeg's output, for the log
@@ -577,8 +578,8 @@ func (m *Manager) apply() {
 			m.lastErr = e
 		}
 		why, enc, lived := m.rec.detail(), m.rec.encoder(), time.Since(m.recAt)
-		wait := m.guard.died(enc, m.rec.audio(), lived, why)
-		applog.Printf("clips: the recorder stopped by itself after %s (%s, audio %v), again in %s: %s", lived.Round(time.Second), enc, m.rec.audio(), wait, why)
+		wait := m.guard.died(enc, m.rec.audio(), m.rec.mic(), lived, why)
+		applog.Printf("clips: the recorder stopped by itself after %s (%s, audio %v, mic %v), again in %s: %s", lived.Round(time.Second), enc, m.rec.audio(), m.rec.mic(), wait, why)
 		m.rec.stop()
 		m.rec = nil
 		m.retryAt = time.Now().Add(wait)
@@ -628,6 +629,9 @@ func (m *Manager) startLocked() {
 	if m.guard.mute {
 		audio.game, audio.mic = false, ""
 	}
+	if m.guard.noMic {
+		audio.mic = ""
+	}
 	skip := map[string]bool{}
 	for k := range m.guard.bad {
 		skip[k] = true
@@ -661,6 +665,8 @@ func (m *Manager) startLocked() {
 		m.lastErr = ""
 		if m.guard.mute {
 			m.lastErr = "Recording without sound: the sound kept stopping the recorder"
+		} else if m.guard.noMic {
+			m.lastErr = "Recording without your mic: it kept stopping the recorder"
 		}
 		game := m.game
 		m.mu.Unlock()

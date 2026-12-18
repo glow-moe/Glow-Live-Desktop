@@ -79,6 +79,7 @@ func (fakeRec) pid() int { return 0 }
 func (fakeRec) ringDir() string { return "" }
 func (fakeRec) encoder() string { return "test" }
 func (fakeRec) audio() bool     { return false }
+func (fakeRec) mic() bool       { return false }
 func (fakeRec) alive() bool     { return true }
 func (fakeRec) errText() string { return "" }
 func (fakeRec) detail() string  { return "" }

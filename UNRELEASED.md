@@ -16,3 +16,5 @@ and gets cleared.
 - The small window can be moved anywhere and stays there, and it no longer hangs off the edge when Windows display scaling is above 100%.
 - Clips: when the graphics card's recorder keeps crashing on a PC, the app moves to the next one (the CPU last, then without sound) instead of restarting forever; the reason goes in the log.
 - The "Recording" note shows once per game.
+- Clips: a mic that sends a broken sound value no longer stops the recording. If a mic still does, the app records on without it and says so.
+- Clips > Sound: the microphone has an on/off switch, the same as Game sound.

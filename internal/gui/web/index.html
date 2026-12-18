@@ -548,8 +548,9 @@
               <label class="srow"><span class="st"><b>Game sound</b><small>What you hear, in the clip</small></span><span class="sw"><input type="checkbox" id="clips-audio" /><span></span></span></label>
               <div class="srow"><span class="st"><b>Output device</b><small>The headset or speakers the game plays on</small></span>
                 <select class="sel dev" id="clips-out"><option value="">Windows default</option></select></div>
-              <div class="srow"><span class="st"><b>Microphone</b><small>Your voice in the clip, mixed under the game</small></span>
-                <select class="sel dev" id="clips-mic"><option value="">Off</option><option value="default">Windows default mic</option></select></div>
+              <label class="srow"><span class="st"><b>Microphone</b><small>Your voice in the clip, mixed under the game</small></span><span class="sw"><input type="checkbox" id="clips-mic-on" /><span></span></span></label>
+              <div class="srow hide" id="clips-mic-dev"><span class="st"><b>Input device</b><small>The mic you talk into</small></span>
+                <select class="sel dev" id="clips-mic"><option value="default">Windows default mic</option></select></div>
             </section>
             <section class="ssec csec hide" data-csec="key">
               <h2>Clip key</h2>
@@ -1120,6 +1121,7 @@
       // Not now: the card goes, nothing changes (Clips asks again next time).
       $("cs-no").onclick = (e) => { e.preventDefault(); showConsent(false); };
       // The sound devices, read when the Clips settings open.
+      let micPick = "default"; // the mic to go back to when it's switched on again
       async function loadDevices() {
         const [d, c] = await Promise.all([api("clips", { action: "devices" }), api("config")]);
         const fill = (sel, list, keep, first) => {
@@ -1131,10 +1133,18 @@
           sel.value = keep || "";
         };
         fill($("clips-out"), d && d.outs, c.clipsOut, [["", "Windows default"]]);
-        fill($("clips-mic"), d && d.mics, c.clipsMic, [["", "Off"], ["default", "Windows default mic"]]);
+        fill($("clips-mic"), d && d.mics, c.clipsMic || micPick, [["default", "Windows default mic"]]);
+        if (c.clipsMic) micPick = c.clipsMic;
+        $("clips-mic-on").checked = !!c.clipsMic;
+        $("clips-mic-dev").classList.toggle("hide", !c.clipsMic);
       }
       $("clips-out").onchange = () => api("config", { clipsOut: $("clips-out").value });
-      $("clips-mic").onchange = () => api("config", { clipsMic: $("clips-mic").value });
+      $("clips-mic").onchange = () => { micPick = $("clips-mic").value || "default"; api("config", { clipsMic: micPick }); };
+      $("clips-mic-on").onchange = () => {
+        const on = $("clips-mic-on").checked;
+        $("clips-mic-dev").classList.toggle("hide", !on);
+        api("config", { clipsMic: on ? micPick : "" });
+      };
       // Picking the key: the next key pressed (with Ctrl/Alt/Shift if held).
       // keyWait: which key is being picked ("clip" or "shot"), or none.
       let keyWait = "";
