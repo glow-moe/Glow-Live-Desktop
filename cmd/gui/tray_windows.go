@@ -47,8 +47,42 @@ static WNDPROC g_orig = NULL;
 static int g_balloonShown = 0;
 // The app icon, loaded once from the embedded resource (id 1 in icon.rc).
 static HICON g_icon = NULL;
-// Corner-park target; the window springs back here if the user drags it.
-static int g_pinX = 0, g_pinY = 0, g_pinned = 0;
+// The small widget's place. It opens in the bottom-right corner; once the
+// person drags it (g_moved) it stays where they put it. g_pinned: the widget
+// is showing, not the big Clips / Settings window. g_drag: being dragged now.
+static int g_wantX = 0, g_wantY = 0, g_moved = 0, g_pinned = 0, g_drag = 0;
+
+// glow_spot works out where a w x h window goes inside a work area: the
+// corner (clear of the tray's flyouts), or the wanted spot when there is one,
+// always whole on the screen. A window bigger than the area keeps its title
+// bar and left edge in view.
+static void glow_spot(int l, int t, int r, int b, int w, int h, int moved, int wantX, int wantY, int *x, int *y) {
+    *x = moved ? wantX : r - w - 16;
+    *y = moved ? wantY : b - h - 52;
+    if (*x + w > r) *x = r - w;
+    if (*y + h > b) *y = b - h;
+    if (*x < l) *x = l;
+    if (*y < t) *y = t;
+}
+
+// glow_place puts the widget in its spot. It goes by the window's real size:
+// Windows' display scaling makes it bigger than the size asked for, and
+// counting from that size left it cut off by the screen's edge.
+static void glow_place(HWND hwnd, UINT flags) {
+    RECT r, work;
+    if (!GetWindowRect(hwnd, &r)) return;
+    int w = r.right - r.left, h = r.bottom - r.top, x, y;
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return;
+    if (g_moved) {
+        // The screen it was put on, or the nearest one if that's gone.
+        RECT want = {g_wantX, g_wantY, g_wantX + w, g_wantY + h};
+        MONITORINFO mi;
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mi)) work = mi.rcWork;
+    }
+    glow_spot(work.left, work.top, work.right, work.bottom, w, h, g_moved, g_wantX, g_wantY, &x, &y);
+    SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | flags);
+}
 
 // glow_app_icon loads (once) the .exe's embedded icon so the titlebar, taskbar
 // and tray all show the glow mark instead of the generic Windows icon.
@@ -168,6 +202,7 @@ static void glow_del_tray(HWND hwnd) {
 static void glow_restore(HWND hwnd) {
     ShowWindow(hwnd, SW_SHOW);
     ShowWindow(hwnd, SW_RESTORE);
+    if (g_pinned) glow_place(hwnd, 0);
     SetForegroundWindow(hwnd);
 }
 
@@ -178,10 +213,7 @@ static void glow_peek(void *win) {
     HWND hwnd = (HWND)win;
     if (IsWindowVisible(hwnd)) return;
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    if (g_pinned) {
-        SetWindowPos(hwnd, HWND_TOPMOST, g_pinX, g_pinY, 0, 0,
-            SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    }
+    if (g_pinned) glow_place(hwnd, SWP_SHOWWINDOW);
 }
 
 // glow_busy: a full-screen app or game, presentation mode or Windows quiet
@@ -223,13 +255,33 @@ static LRESULT CALLBACK glow_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         // Hide to tray instead of quitting.
         glow_hide_to_tray(hwnd);
         return 0;
+    case WM_ENTERSIZEMOVE:
+        g_drag = 1;
+        break;
     case WM_EXITSIZEMOVE:
-        // Dragged the widget away? Spring it back to the pinned corner.
+        g_drag = 0;
+        // Dragged the widget? It stays there, pulled back in if part of it
+        // was let go past the screen's edge.
         if (g_pinned) {
-            SetWindowPos(hwnd, HWND_TOPMOST, g_pinX, g_pinY, 0, 0,
-                SWP_NOSIZE | SWP_NOACTIVATE);
+            RECT r;
+            if (GetWindowRect(hwnd, &r)) {
+                g_wantX = r.left;
+                g_wantY = r.top;
+                g_moved = 1;
+                glow_place(hwnd, 0);
+            }
         }
         break;
+    case WM_DISPLAYCHANGE:
+    case WM_SETTINGCHANGE:
+    case WM_DPICHANGED: {
+        // A game changed the resolution, the taskbar moved or the scaling
+        // changed: the webview sizes itself first, then the widget goes back
+        // whole on the screen.
+        LRESULT res = CallWindowProcW(g_orig, hwnd, msg, wp, lp);
+        if (g_pinned && !g_drag && (msg != WM_SETTINGCHANGE || wp == SPI_SETWORKAREA)) glow_place(hwnd, 0);
+        return res;
+    }
     case GLOW_TRAY_MSG:
         if (LOWORD(lp) == WM_RBUTTONUP || LOWORD(lp) == WM_CONTEXTMENU) {
             POINT pt;
@@ -346,27 +398,16 @@ static void glow_enable_tray(void *win) {
     glow_add_tray(hwnd, 0);
 }
 
-// glow_pin_bottom_right parks the widget in the bottom-right of the work area
-// (above the taskbar), always-on-top, and remembers the spot for snap-back.
-static void glow_pin_bottom_right(void *win, int w, int h) {
+// glow_pin shows the small widget in its spot, always on top.
+static void glow_pin(void *win) {
     if (!win) return;
-    HWND hwnd = (HWND)win;
-    RECT work;
-    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return;
-    // Sit a bit higher off the corner so the widget clears the system-tray
-    // icons / notification-flyout area at the bottom-right.
-    int marginX = 16;
-    int marginY = 52;
-    g_pinX = work.right - w - marginX;
-    g_pinY = work.bottom - h - marginY;
     g_pinned = 1;
-    SetWindowPos(hwnd, HWND_TOPMOST, g_pinX, g_pinY, 0, 0,
-        SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    glow_place((HWND)win, SWP_SHOWWINDOW);
 }
 
 // glow_center puts the window (just made big for the Clips gallery) in the
 // middle of the work area, no longer pinned or on top, shrunk to fit a small
-// screen. glow_pin_bottom_right takes it back to the corner.
+// screen. glow_pin takes it back to the widget's spot.
 static void glow_center(void *win) {
     if (!win) return;
     HWND hwnd = (HWND)win;
@@ -400,10 +441,21 @@ func enableCloseToTray(win unsafe.Pointer) {
 	C.glow_enable_tray(win)
 }
 
-// pinBottomRight parks the widget in the bottom-right corner, always-on-top,
-// with snap-back on drag. Called by moveBottomRight (window_windows.go).
-func pinBottomRight(win unsafe.Pointer, w, h int) {
-	C.glow_pin_bottom_right(win, C.int(w), C.int(h))
+// pinWidget shows the small widget in its spot, always on top. Called by
+// moveBottomRight (window_windows.go).
+func pinWidget(win unsafe.Pointer) {
+	C.glow_pin(win)
+}
+
+// widgetSpot is glow_spot for the tests: where a w x h widget goes in a work
+// area (left, top, right, bottom).
+func widgetSpot(work [4]int, w, h int, moved bool, wantX, wantY int) (int, int) {
+	var x, y, m C.int
+	if moved {
+		m = 1
+	}
+	C.glow_spot(C.int(work[0]), C.int(work[1]), C.int(work[2]), C.int(work[3]), C.int(w), C.int(h), m, C.int(wantX), C.int(wantY), &x, &y)
+	return int(x), int(y)
 }
 
 // hideToTray tucks the window into the system tray (with the "still running"

@@ -23,12 +23,12 @@ func darkTitle(win unsafe.Pointer, on bool) {
 	_, _, _ = procDwmSetWindowAttribute.Call(uintptr(win), 20, uintptr(unsafe.Pointer(&v)), 4)
 }
 
-// moveBottomRight parks the widget in the bottom-right corner (above the
-// taskbar), always-on-top, and snaps it back there if the user drags it away -
-// the same pinned-widget behavior as the Linux build. The heavy lifting lives
-// in the tray_windows.go cgo block so the window subclass stays a single unit.
-func moveBottomRight(win unsafe.Pointer, w, h int) {
-	pinBottomRight(win, w, h)
+// moveBottomRight shows the small widget: in the bottom-right corner (above
+// the taskbar), or where the person dragged it, always on top and whole on the
+// screen. It goes by the window's real size, so w and h aren't needed here
+// (the Linux build uses them).
+func moveBottomRight(win unsafe.Pointer, _, _ int) {
+	pinWidget(win)
 }
 
 var (

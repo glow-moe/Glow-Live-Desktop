@@ -13,3 +13,4 @@ and gets cleared.
 - The "New version" note also shows at the top of Clips and Settings.
 - The full-screen fallback waits 10 seconds and ignores screenshot tools, so taking a snip no longer starts recording.
 - Minecraft and other games known only by name: the green dot no longer sits on the text, and the name shows once.
+- The small window can be moved anywhere and stays there, and it no longer hangs off the edge when Windows display scaling is above 100%.
