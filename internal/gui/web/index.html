@@ -130,7 +130,8 @@
       .gicon { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; display: grid; place-items: center; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(42, 23, 54, 0.08); }
       .gicon img { width: 22px; height: 22px; object-fit: contain; }
       .gicon.fill img { width: 100%; height: 100%; object-fit: cover; }
-      .gicon + .dot { position: absolute; left: 41px; top: 38px; width: 8px; height: 8px; border: 2px solid #fff; box-sizing: content-box; animation: none; box-shadow: none; }
+      /* On the corner of the game's icon; with no icon it stays in line. */
+      .gicon:not(.hide) + .dot { position: absolute; left: 41px; top: 38px; width: 8px; height: 8px; border: 2px solid #fff; box-sizing: content-box; animation: none; box-shadow: none; }
       #btn-toggle.ghost { margin-top: 12px; }
       #btn-toggle { margin-top: 12px; }
       .lastclip { all: unset; box-sizing: border-box; width: 100%; margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 7px; border-radius: 12px; border: 1px solid #f3d9ef; background: #fff; cursor: pointer; }
@@ -147,7 +148,7 @@
       html.dark .rbtn { color: #e0b3f5; background: #2a1d33; border-color: #3d2c48; }
       html.dark #status-box.islive { background: linear-gradient(120deg, #3a1d36, #2a1f45); border-color: #4a3159; }
       html.dark .gicon { background: #fff; }
-      html.dark .gicon + .dot { border-color: #241b2d; }
+      html.dark .gicon:not(.hide) + .dot { border-color: #241b2d; }
       html.dark .lastclip { background: #1c1524; border-color: #30243b; }
       html.dark .lc-t b { color: #f6eefb; }
       html.dark .quiet a { color: #a493b2; }
@@ -2228,6 +2229,10 @@
         } else if (st.inGame && st.game === "roblox") {
           $("st-main").textContent = "Playing Roblox";
           $("st-sub").textContent = st.detail || "";
+        } else if (st.inGame && (st.game === "pc" || st.game === "fullscreen")) {
+          // Known by its exe or window only: the name once, not twice.
+          $("st-main").textContent = "Playing " + (st.gameName || "a game");
+          $("st-sub").textContent = st.game === "fullscreen" ? "clips only, not shown on your page" : "";
         } else if (st.inGame) {
           // Each game by its name (this used to say League for anything but Forza).
           const names = { lol: "League", league: "League", forza: "Forza", fh6: "Forza", valorant: "VALORANT", fortnite: "Fortnite", dota2: "Dota 2", tft: "TFT" };

@@ -12,3 +12,4 @@ and gets cleared.
 - Clips in any game that fills the screen, even one the app doesn't know (Epic, Xbox, EA, Ubisoft games, emulators): F8 works, nothing goes to your page or Discord for it.
 - The "New version" note also shows at the top of Clips and Settings.
 - The full-screen fallback waits 10 seconds and ignores screenshot tools, so taking a snip no longer starts recording.
+- Minecraft and other games known only by name: the green dot no longer sits on the text, and the name shows once.
