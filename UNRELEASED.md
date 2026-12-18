@@ -11,3 +11,4 @@ and gets cleared.
 - Java Minecraft (and Lunar, Badlion, Feather, LabyMod) counts as a game: F8 clips work there and it shows as Minecraft. On SplitCraft, SplitCraft's own card stays.
 - Clips in any game that fills the screen, even one the app doesn't know (Epic, Xbox, EA, Ubisoft games, emulators): F8 works, nothing goes to your page or Discord for it.
 - The "New version" note also shows at the top of Clips and Settings.
+- The full-screen fallback waits 10 seconds and ignores screenshot tools, so taking a snip no longer starts recording.

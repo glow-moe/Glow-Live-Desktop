@@ -1092,6 +1092,8 @@ type Orchestrator struct {
 	fsPID        uint32
 	fsExe        string
 	fsName       string
+	fsSeenPID    uint32
+	fsSeenAt     time.Time
 	mirrorsAt    time.Time
 	steamID      uint32 // Steam account id signed in on this machine (0 = none)
 	steamIDAt    time.Time

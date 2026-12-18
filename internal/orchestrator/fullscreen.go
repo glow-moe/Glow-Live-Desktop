@@ -31,7 +31,11 @@ var notGames = map[string]bool{
 	"code.exe": true, "devenv.exe": true, "windowsterminal.exe": true, "steamwebhelper.exe": true, "steam.exe": true,
 	"epicgameslauncher.exe": true, "eadesktop.exe": true, "battle.net.exe": true, "riotclientux.exe": true,
 	"leagueclientux.exe": true, "upc.exe": true, "ubisoftconnect.exe": true, "xboxpcapp.exe": true, "gamebar.exe": true,
-	"nvidia app.exe": true, "nvidia share.exe": true, "medal.exe": true, "outplayed.exe": true,
+	// Screen capture tools cover the whole screen while you pick an area.
+	"snippingtool.exe": true, "screenclippinghost.exe": true, "screensketch.exe": true, "sharex.exe": true,
+	"lightshot.exe": true, "greenshot.exe": true, "flameshot.exe": true, "snagit32.exe": true, "snagiteditor.exe": true,
+	"picpick.exe": true, "powertoys.exe": true, "magnify.exe": true, "logonui.exe": true, "consent.exe": true,
+	"nvidia overlay.exe": true, "nvidia app.exe": true, "nvidia share.exe": true, "medal.exe": true, "outplayed.exe": true,
 }
 
 // fullscreenName is the clip's game name from an exe ("EldenRing.exe" ->
@@ -44,6 +48,20 @@ func fullscreenName(exe string) string {
 	name = strings.TrimSuffix(name, "-Win64-Shipping")
 	name = strings.TrimSuffix(name, "-WinGDK-Shipping")
 	return name
+}
+
+// fullscreenFor is how long an app must stay in front and full screen before
+// it counts: a game does, a snip, a splash or a slideshow preview doesn't.
+const fullscreenFor = 10 * time.Second
+
+// fullscreenSteady notes what's in front now and reports whether the same
+// process has been there, full screen, for long enough.
+func (o *Orchestrator) fullscreenSteady(pid uint32, now time.Time) bool {
+	if pid == 0 || pid != o.fsSeenPID {
+		o.fsSeenPID, o.fsSeenAt = pid, now
+		return false
+	}
+	return now.Sub(o.fsSeenAt) >= fullscreenFor
 }
 
 // fullscreenGame is the game the fallback follows, if any.
@@ -59,9 +77,13 @@ func (o *Orchestrator) fullscreenGame() (string, bool) {
 	o.fsPID, o.fsExe, o.fsName = 0, "", ""
 	pid, exe, ok := proc.FullscreenFront()
 	if !ok {
-		return "", false
+		pid = 0
 	}
-	if name := fullscreenName(exe); name != "" {
+	name := fullscreenName(exe)
+	if name == "" {
+		pid = 0
+	}
+	if o.fullscreenSteady(pid, time.Now()) {
 		o.fsPID, o.fsExe, o.fsName = pid, exe, name
 	}
 	return o.fsName, o.fsName != ""
