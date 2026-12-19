@@ -1896,7 +1896,7 @@
               ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], [pinLabel, pinAct], ["Take down", async () => { if (confirm(shot ? "Take this screenshot down from glow?" : "Take this clip down from glow?")) await glowAct("glow-remove")(); }, "del"]]
               : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (confirm(shot ? "Delete this screenshot from glow?" : "Delete this clip from glow?")) await glowAct("glow-remove")(); }, "del"]];
           const badge = c.status === "review" ? ["wait", "In review"] : c.status === "held" ? ["wait", "Hidden"] : c.pinned ? ["up", "Pinned"] : c.published ? ["up", "Up"] : ["wait", "Waiting"];
-          const what = c.status === "review" ? "In review · new accounts' posts get a quick look first · " : c.status === "held" ? "Hidden for now · a few people reported it · " : c.published ? "On glow · " : "Waiting for you · only you see it · ";
+          const what = c.status === "review" ? "In review · your first posts get a quick look first · " : c.status === "held" ? "Hidden for now · a few people reported it · " : c.published ? "On glow · " : "Waiting for you · only you see it · ";
           box.append(card({ img, seconds: c.seconds, badge, title: c.title || (shot ? "Screenshot" : ""), line, menu, shot, onOpen: () => openPlayer({ src, img: shot ? img : "", title: c.title || (shot ? "Screenshot" : "Clip"), line: what + line, acts }) }));
         }
       }
