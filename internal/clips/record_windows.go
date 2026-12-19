@@ -38,12 +38,25 @@ func DefaultDir() string {
 	return defaultIn(videos)
 }
 
-// hideWindow starts ffmpeg with no window and below normal priority: when
-// the PC is busy the game goes first (Sam 12-15: the game never pays for
-// clips), and a clip at worst drops a frame.
+const (
+	createNoWindow = 0x08000000
+	belowNormal    = 0x00004000
+	normalPriority = 0x00000020
+)
+
+// hideWindow runs ffmpeg without a console and below normal priority, for the
+// work that can wait: cutting, joining and sending clips. The game goes first
+// (Sam 12-15).
 func hideWindow(cmd *exec.Cmd) {
-	const createNoWindow, belowNormal = 0x08000000, 0x00004000
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | belowNormal}
+}
+
+// hideRecorder is hideWindow for the recording itself, at normal priority.
+// Below normal, a PC the game fills gave it almost no turns: a laptop's clips
+// came out at a couple of frames a second (Sam 12-19). Not above normal: the
+// game still isn't pushed aside.
+func hideRecorder(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | normalPriority}
 }
 
 // An encoder is the filter after the screen grab plus the codec arguments.
@@ -54,13 +67,20 @@ type encoder struct {
 	filter string // appended after ddagrab
 	fps    int
 	args   []string
+	// ownSize: the frames never leave the GPU and this chain has no scaler,
+	// so it's only for the screen's own size.
+	ownSize bool
 }
 
 var encoders = []encoder{
 	{name: "NVIDIA NVENC", fps: 60, args: []string{"-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
 	{name: "AMD AMF", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
 	{name: "AMD AMF (copied)", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
-	{name: "Intel Quick Sync", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
+	// Intel without the trip through memory: the grab is handed to Quick Sync
+	// on the GPU, which also turns it into the colors the encoder takes. PCs
+	// whose screen hangs on another GPU can't do this and take the next one.
+	{name: "Intel Quick Sync", filter: ",hwmap=derive_device=qsv,format=qsv,vpp_qsv=format=nv12", fps: 60, ownSize: true, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0"}},
+	{name: "Intel Quick Sync (copied)", filter: ",hwdownload,format=bgra", fps: 60, args: []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "15M", "-maxrate", "25M", "-g", "120", "-bf", "0", "-pix_fmt", "nv12"}},
 	// No GPU encoder: 720p30 on the CPU, on at most 4 threads with the
 	// superfast preset (measured 12-15 on a real clip: about a third less
 	// than veryfast, and ultrafast looked too rough for little more).
@@ -171,7 +191,7 @@ func probeSound(ff, format string, rate, channels int) error {
 func firstProblem(b []byte) string {
 	for _, l := range strings.Split(string(b), "\n") {
 		low := strings.ToLower(l)
-		if strings.Contains(low, "denied") || strings.Contains(low, "ddagrab") || strings.Contains(low, "cannot load") || strings.Contains(low, "no capable devices") || strings.Contains(low, "not supported") {
+		if strings.Contains(low, "mfx session") || strings.Contains(low, "parsed_hwmap") || strings.Contains(low, "denied") || strings.Contains(low, "ddagrab") || strings.Contains(low, "cannot load") || strings.Contains(low, "no capable devices") || strings.Contains(low, "not supported") {
 			return strings.TrimSpace(l)
 		}
 	}
@@ -256,8 +276,9 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	var enc *encoder
 	var errs []string
 	order := make([]encoder, 0, len(encoders))
+	tall, _ := qualityOf(quality)
 	for _, e := range encoders {
-		if skip[e.name] {
+		if skip[e.name] || (e.ownSize && tall > 0) {
 			continue
 		}
 		e = withQuality(e, quality)
@@ -283,6 +304,10 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 			return nil, errors.New("Windows isn't letting the screen be recorded right now (locked or on a sign-in screen)")
 		}
 		return nil, errors.New("This PC's screen couldn't be recorded (" + all + ")")
+	}
+
+	if len(errs) > 0 {
+		applog.Printf("clips: %s it is; not taken here: %s", enc.name, strings.Join(errs, "; "))
 	}
 
 	// A buffer left by a run that didn't get to clean up (the app was killed,
@@ -328,7 +353,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 		"-reset_timestamps", "1", "-segment_format", "mpegts", filepath.Join(dir, "ring%02d.ts"))
 
 	cmd := exec.Command(ff, args...)
-	hideWindow(cmd)
+	hideRecorder(cmd)
 	cmd.Stderr = tailWriter{r}
 	var stdin io.WriteCloser
 	if snd != nil {

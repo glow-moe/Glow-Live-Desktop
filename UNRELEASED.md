@@ -19,3 +19,4 @@ and gets cleared.
 - Clips: a mic that sends a broken sound value no longer stops the recording. If a mic still does, the app records on without it and says so.
 - Clips > Sound: the microphone has an on/off switch, the same as Game sound.
 - Clips record with sound on PCs where the app downloaded ffmpeg itself (9.1 ended on an option 9.0 took).
+- Clips: smoother on busy PCs (the recording runs at normal priority) and on Intel graphics (the picture stays on the graphics card).
