@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/glow-moe/glow-collector/internal/applog"
 )
 
 const exeSuffix = ".exe"
@@ -125,6 +127,42 @@ func probe(ff string, e encoder) error {
 	case <-time.After(8 * time.Second):
 		_ = cmd.Process.Kill()
 		return fmt.Errorf("%s: timed out", e.name)
+	}
+}
+
+// soundIn is how ffmpeg reads the mix from its stdin. Nothing but what the
+// data is: ffmpeg 9.1, the build the app downloads, ends on the spot over an
+// option it doesn't know here (-thread_queue_size did that to every recording
+// with sound, 12-19; 9.0 took it).
+func soundIn(format string, rate, channels int) []string {
+	return []string{"-f", format, "-ar", fmt.Sprint(rate), "-ac", fmt.Sprint(channels), "-i", "pipe:0"}
+}
+
+var soundOut = []string{"-c:a", "aac", "-b:a", "160k", "-ac", "2"}
+
+// probeSound sends a moment of silence the way the recording sends the mix.
+func probeSound(ff, format string, rate, channels int) error {
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostats"}, soundIn(format, rate, channels)...)
+	args = append(args, soundOut...)
+	cmd := exec.Command(ff, append(args, "-f", "null", "-")...)
+	hideWindow(cmd)
+	cmd.Stdin = bytes.NewReader(make([]byte, rate/10*channels*4)) // 100 ms of f32le
+	var out bytes.Buffer
+	cmd.Stderr = &out
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return errors.New(lastLines(out.Bytes(), 3))
+		}
+		return nil
+	case <-time.After(8 * time.Second):
+		_ = cmd.Process.Kill()
+		return errors.New("timed out")
 	}
 }
 
@@ -266,12 +304,17 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	if pick.game || pick.mic != "" {
 		if snd, err = openSound(pick.game, pick.out, pick.mic); err != nil {
 			snd = nil
+		} else if err := probeSound(ff, snd.format, snd.rate, snd.channels); err != nil {
+			// The picture is worth having without it; the log says why.
+			applog.Printf("clips: ffmpeg doesn't take the sound: %v", err)
+			snd.close()
+			snd = nil
 		}
 	}
 
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats"}
 	if snd != nil {
-		args = append(args, "-thread_queue_size", "1024", "-f", snd.format, "-ar", fmt.Sprint(snd.rate), "-ac", fmt.Sprint(snd.channels), "-i", "pipe:0")
+		args = append(args, soundIn(snd.format, snd.rate, snd.channels)...)
 	}
 	args = append(args, "-filter_complex", enc.grab(), "-map", "[v]")
 	if snd != nil {
@@ -279,7 +322,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	}
 	args = append(args, enc.args...)
 	if snd != nil {
-		args = append(args, "-c:a", "aac", "-b:a", "160k", "-ac", "2")
+		args = append(args, soundOut...)
 	}
 	args = append(args, "-f", "segment", "-segment_time", fmt.Sprint(segSeconds), "-segment_wrap", fmt.Sprint(segWrap),
 		"-reset_timestamps", "1", "-segment_format", "mpegts", filepath.Join(dir, "ring%02d.ts"))

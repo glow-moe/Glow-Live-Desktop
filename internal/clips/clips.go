@@ -578,8 +578,12 @@ func (m *Manager) apply() {
 			m.lastErr = e
 		}
 		why, enc, lived := m.rec.detail(), m.rec.encoder(), time.Since(m.recAt)
+		muted := m.guard.mute
 		wait := m.guard.died(enc, m.rec.audio(), m.rec.mic(), lived, why)
 		applog.Printf("clips: the recorder stopped by itself after %s (%s, audio %v, mic %v), again in %s: %s", lived.Round(time.Second), enc, m.rec.audio(), m.rec.mic(), wait, why)
+		if m.guard.mute && !muted {
+			m.encName = "" // it wasn't the encoders: back to the first that works, not the CPU
+		}
 		m.rec.stop()
 		m.rec = nil
 		m.retryAt = time.Now().Add(wait)
@@ -667,6 +671,8 @@ func (m *Manager) startLocked() {
 			m.lastErr = "Recording without sound: the sound kept stopping the recorder"
 		} else if m.guard.noMic {
 			m.lastErr = "Recording without your mic: it kept stopping the recorder"
+		} else if (audio.game || audio.mic != "") && !rec.audio() {
+			m.lastErr = "Recording without sound: this PC's sound couldn't be recorded"
 		}
 		game := m.game
 		m.mu.Unlock()

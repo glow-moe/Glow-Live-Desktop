@@ -64,10 +64,12 @@ func TestALostScreenOrALateCrashKeepsTheEncoder(t *testing.T) {
 
 type deadRec struct {
 	fakeRec
-	enc string
+	enc   string
+	sound bool
 }
 
 func (d deadRec) alive() bool     { return false }
+func (d deadRec) audio() bool     { return d.sound }
 func (d deadRec) encoder() string { return d.enc }
 func (d deadRec) detail() string  { return "boom" }
 
@@ -89,5 +91,14 @@ func TestApplyCountsADeadRecorder(t *testing.T) {
 	}
 	if !m.guard.bad[qsv] {
 		t.Fatalf("%+v", m.guard)
+	}
+	// Down to the CPU and still crashing: no sound, and the GPU again.
+	m.encName = cpuEncoder
+	for range crashTries {
+		m.rec, m.recAt = deadRec{enc: cpuEncoder, sound: true}, time.Now().Add(-time.Second)
+		m.apply()
+	}
+	if !m.guard.mute || m.encName != "" {
+		t.Fatalf("mute %v, next encoder %q", m.guard.mute, m.encName)
 	}
 }
