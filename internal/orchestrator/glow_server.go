@@ -28,3 +28,21 @@ func glowServerActivity(a discord.Activity, g poster.GlowServer, game string, na
 	}
 	return a
 }
+
+// withMapArt puts the map's picture on the card, over the game's cover. It goes
+// on after the site's template, which would put the cover back.
+func withMapArt(a discord.Activity, g poster.GlowServer) discord.Activity {
+	if !strings.HasPrefix(g.Art, "https://glow.moe/") {
+		return a
+	}
+	as := discord.Assets{}
+	if a.Assets != nil {
+		as = *a.Assets
+	}
+	as.LargeImage = g.Art
+	if g.Map != "" {
+		as.LargeText = atLeast2(g.Map, as.LargeText)
+	}
+	a.Assets = &as
+	return a
+}

@@ -45,6 +45,8 @@ type GlowServer struct {
 	Players int    `json:"players"`
 	Max     int    `json:"max"`
 	URL     string `json:"url"`
+	// Art is the map's picture, "" for a map without one.
+	Art string `json:"art"`
 }
 
 // glowServerFor is how long an answer counts: a few quiet beats, so a site that

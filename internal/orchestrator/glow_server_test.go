@@ -36,3 +36,22 @@ func TestGlowServerActivity(t *testing.T) {
 		t.Fatalf("no map: %+v", a)
 	}
 }
+
+func TestWithMapArt(t *testing.T) {
+	s := steam.Snap{AppID: 550, Game: "Left 4 Dead 2"}
+	base := steamActivity(s, "neko", "", true)
+	cover := base.Assets.LargeImage
+	g := poster.GlowServer{Map: "Dark Carnival, part 1", Art: "https://glow.moe/servers/maps/c2m1_highway.jpg"}
+	if a := withMapArt(base, g); a.Assets.LargeImage != g.Art || a.Assets.LargeText != g.Map {
+		t.Fatalf("art: %+v", a.Assets)
+	}
+	if base.Assets.LargeImage != cover {
+		t.Fatal("changed the card it was given")
+	}
+	// No picture, or one from somewhere else: the game's cover stays.
+	for _, art := range []string{"", "https://example.com/x.jpg"} {
+		if a := withMapArt(base, poster.GlowServer{Map: "Dust 2", Art: art}); a.Assets.LargeImage != cover {
+			t.Fatalf("%q: %+v", art, a.Assets)
+		}
+	}
+}

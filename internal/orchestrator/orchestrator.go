@@ -1668,7 +1668,7 @@ func (o *Orchestrator) tick() {
 						app, named, kind = orGlow(""), false, "glow-server"
 					}
 					act := glowServerActivity(steamActivity(s, uname, hints.Icon, named), *glow, s.Game, named)
-					if err := o.presence(o.appFor(kind, app), o.styled("steam", act, steamVars(s, hints.Icon, named))); err != nil {
+					if err := o.presence(o.appFor(kind, app), withMapArt(o.styled("steam", act, steamVars(s, hints.Icon, named)), *glow)); err != nil {
 						st.Detail = joinDots(st.Detail, err.Error())
 					}
 				} else if hints.SelfRP {
