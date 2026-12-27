@@ -22,4 +22,4 @@ and gets cleared.
 - Clips: smoother on busy PCs (the recording runs at normal priority) and on Intel graphics (the picture stays on the graphics card).
 - On one of Glow's game servers, Discord says so: the map and its picture, how many are on, and a Join this server button.
 - Clips: turning them on asks for a yes to the clip rules (no NSFW, no real-life gore, no hate or harassment, only your own clips). Anyone with Clips on already is asked once.
-- Clips: every kill in League, CS2, VALORANT and Dota 2 is saved too (Clips > Recording > Every kill too). They stay on the PC until you post them, save without a sound, have their own Kills filter and go first when the folder is full.
+- Clips: every kill in League, CS2, VALORANT, Dota 2 and Fortnite is saved too (Clips > Recording > Every kill too). They stay on the PC until you post them, save without a sound, have their own Kills filter and go first when the folder is full.

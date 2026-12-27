@@ -1074,15 +1074,17 @@ type Orchestrator struct {
 	dotaSeenAt          time.Time
 	cs2Recv             *cs2.Receiver
 	cs2TriedAt          time.Time
-	cs2Last             cs2.Summary            // the member's own numbers, kept while they spectate (tick goroutine only)
-	cs2SeenAt, cs2Since time.Time              // CS2 open per Steam, for the restart hint
-	flash               momentFlash            // a big play on the Discord status (moments.go)
-	flashSeen           map[string]time.Time   // moments already flashed, by key
-	dotaRun             dotaChain              // the member's kills in a row (moments.go)
-	achievements        steam.AchievementWatch // the Steam game's unlocks, for clips (moments.go)
-	onStatus            func(Status)           // every status set (clips follow the game)
-	onMoment            func(string)           // each big play, once (clips save it)
-	valR                valRounds              // VALORANT's rounds, for round clips (valorant_rounds.go)
+	cs2Last             cs2.Summary             // the member's own numbers, kept while they spectate (tick goroutine only)
+	cs2SeenAt, cs2Since time.Time               // CS2 open per Steam, for the restart hint
+	flash               momentFlash             // a big play on the Discord status (moments.go)
+	flashSeen           map[string]time.Time    // moments already flashed, by key
+	dotaRun             dotaChain               // the member's kills in a row (moments.go)
+	achievements        steam.AchievementWatch  // the Steam game's unlocks, for clips (moments.go)
+	onStatus            func(Status)            // every status set (clips follow the game)
+	onMoment            func(string)            // each big play, once (clips save it)
+	onMomentAt          func(string, time.Time) // the same, told about late (fortniteKills)
+	fnRun               fortniteChain           // Fortnite eliminations close together
+	valR                valRounds               // VALORANT's rounds, for round clips (valorant_rounds.go)
 	onRound             func(string, int)
 	onRounds            func(string, map[int]string)
 	pcScanAt            time.Time // last process list read for PcGames (tick goroutine only)
@@ -1555,6 +1557,7 @@ func (o *Orchestrator) tick() {
 		if f, ok := fortnite.Current(); ok {
 			st := Status{Game: "fortnite", InGame: f.InMatch, Detail: fortniteDetail(f), GameName: "Fortnite", Pushes: o.pushes, Delay: effDelay}
 			o.fortniteWin(f, time.Now())
+			o.fortniteKills(fortnite.NewElims(f, time.Now()), time.Now())
 			o.push(cfg, effDelay, fortnitePayload(f), &st)
 			o.presence(o.appFor("fortnite", orGlow(appFortnite)), o.styled("fortnite", fortniteActivity(f, uname), fortniteVars(f)))
 			o.set(st)
@@ -2122,6 +2125,14 @@ func (o *Orchestrator) OnStatus(fn func(Status)) {
 func (o *Orchestrator) OnMoment(fn func(text string)) {
 	o.mu.Lock()
 	o.onMoment = fn
+	o.mu.Unlock()
+}
+
+// OnMomentAt is OnMoment for a play the game tells about late, with when it
+// happened.
+func (o *Orchestrator) OnMomentAt(fn func(text string, at time.Time)) {
+	o.mu.Lock()
+	o.onMomentAt = fn
 	o.mu.Unlock()
 }
 

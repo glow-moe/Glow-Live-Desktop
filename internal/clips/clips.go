@@ -209,6 +209,7 @@ type pendingSave struct {
 	first  time.Time // the clip starts here
 	clean  bool      // the game was in front for all of it (auto.go)
 	small  bool      // only single kills so far (smallKill)
+	hold   time.Time // wait at least this long, for plays told about together
 }
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
@@ -447,16 +448,23 @@ func isWin(title string) bool {
 	return strings.HasPrefix(t, "VICTORY") && !strings.HasPrefix(t, "VICTORY ROYALE")
 }
 
+// holdFor: plays told about late (MomentAt) come several at once, their
+// seconds already over; the first waits this long for the rest to join it.
+const holdFor = time.Second
+
 // killLead is the least a single kill's clip keeps before the kill.
 const killLead = 8 * time.Second
 
 // Moment saves a clip around a big play the app caught.
-func (m *Manager) Moment(title string) { m.save(title, true) }
+func (m *Manager) Moment(title string) { m.save(title, true, time.Now()) }
+
+// MomentAt is a play the game told about late: at is when it happened.
+func (m *Manager) MomentAt(title string, at time.Time) { m.save(title, true, at) }
 
 // SaveNow saves the last seconds right away (the clip key, or the window).
-func (m *Manager) SaveNow() bool { return m.save("", false) }
+func (m *Manager) SaveNow() bool { return m.save("", false, time.Now()) }
 
-func (m *Manager) save(title string, auto bool) bool {
+func (m *Manager) save(title string, auto bool, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.rec == nil || !m.rec.alive() {
@@ -483,7 +491,6 @@ func (m *Manager) save(title string, auto bool) bool {
 			go showToast("Clip saved", fmt.Sprintf("The last %d seconds, in your clips", m.set.KeySec))
 		}
 	}
-	now := time.Now()
 	after := time.Duration(m.set.After) * time.Second
 	if !auto {
 		after = 2 * time.Second
@@ -538,7 +545,7 @@ func (m *Manager) save(title string, auto bool) bool {
 			}
 		}
 	}
-	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small}
+	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
 	go m.finish(m.rec)
 	return true
 }
@@ -548,7 +555,7 @@ func (m *Manager) finish(rec recorder) {
 	for {
 		m.mu.Lock()
 		p := m.pending
-		wait := time.Until(p.end)
+		wait := max(time.Until(p.end), time.Until(p.hold))
 		m.mu.Unlock()
 		if wait <= 0 {
 			break

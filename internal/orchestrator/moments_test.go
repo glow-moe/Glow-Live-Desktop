@@ -1,12 +1,15 @@
 package orchestrator
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
 	"github.com/glow-moe/glow-collector/internal/dota"
+	"github.com/glow-moe/glow-collector/internal/fortnite"
 	"github.com/glow-moe/glow-collector/internal/live"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
@@ -243,5 +246,18 @@ func TestCS2Kills(t *testing.T) {
 	o.cs2Kills(cs2.Summary{Self: true, Mode: "deathmatch", Map: "de_mirage", Kills: 1, RoundKills: 1}, now)
 	if len(*got) != 2 || (*got)[0] != "KILL on Mirage" || (*got)[1] != "2K on Mirage" {
 		t.Fatalf("caught %v", *got)
+	}
+}
+
+func TestFortniteKills(t *testing.T) {
+	o := &Orchestrator{}
+	var got []string
+	now := time.Unix(1000, 0)
+	o.OnMomentAt(func(s string, at time.Time) { got = append(got, fmt.Sprintf("%s %d", s, int(now.Sub(at).Seconds()))) })
+	at := func(ago int) fortnite.Elim { return fortnite.Elim{At: now.Add(-time.Duration(ago) * time.Second)} }
+	o.fortniteKills([]fortnite.Elim{at(300), at(40), at(20), at(12)}, now) // the first was before the app looked
+	o.fortniteKills([]fortnite.Elim{at(5)}, now)
+	if strings.Join(got, ",") != "KILL 40,KILL 20,DOUBLE KILL 12,TRIPLE KILL 5" {
+		t.Fatalf("caught %v", got)
 	}
 }

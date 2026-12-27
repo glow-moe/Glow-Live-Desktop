@@ -53,7 +53,7 @@ func TestSaveMergesMoments(t *testing.T) {
 	now := time.Now()
 	m.pending = &pendingSave{title: "", auto: false, at: now, end: now.Add(2 * time.Second), first: now.Add(-20 * time.Second)}
 	m.mu.Unlock()
-	if !m.save("PENTA KILL as Akali", true) {
+	if !m.save("PENTA KILL as Akali", true, time.Now()) {
 		t.Fatal("second moment refused")
 	}
 	p := m.pending
@@ -66,7 +66,7 @@ func TestSaveMergesMoments(t *testing.T) {
 	// Never past a minute from the start.
 	p.first = now.Add(-55 * time.Second)
 	end := p.end
-	m.save("ACE", true)
+	m.save("ACE", true, time.Now())
 	if !p.end.Equal(end) {
 		t.Fatal("clip grew past a minute")
 	}

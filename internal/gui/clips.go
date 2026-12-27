@@ -42,6 +42,7 @@ func (s *Server) wireClips() {
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
 	})
 	s.orch.OnMoment(s.clips.Moment)
+	s.orch.OnMomentAt(s.clips.MomentAt)
 	// VALORANT: each round put aside, the big ones kept once the match's
 	// details are in (orchestrator/valorant_rounds.go, clips/rounds.go).
 	s.orch.OnRound(s.clips.RoundEnd)

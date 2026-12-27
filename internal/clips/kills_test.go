@@ -6,16 +6,11 @@ import (
 	"time"
 )
 
-type killRec struct{ recorder }
-
-func (killRec) alive() bool     { return true }
-func (killRec) ringDir() string { return "" }
-
 // killManager is a manager whose clip is still recording, so save() only
 // changes what's pending.
 func killManager(title string, ago time.Duration) *Manager {
 	m := New()
-	m.rec = killRec{}
+	m.rec = fakeRec{}
 	m.set.Kills, m.set.Before, m.set.After, m.set.KeySec = true, 20, 8, 15
 	at := time.Now().Add(-ago)
 	m.pending = &pendingSave{title: title, auto: true, small: smallKill(title), at: at, first: at.Add(-8 * time.Second), end: time.Now().Add(3 * time.Second)}
@@ -76,7 +71,7 @@ func TestClipKeyTakesAKillsClip(t *testing.T) {
 func TestKillsOffSavesNone(t *testing.T) {
 	m := killManager("", 0)
 	m.pending, m.set.Kills = nil, false
-	if m.save("KILL as Ahri", true) || m.pending != nil {
+	if m.save("KILL as Ahri", true, time.Now()) || m.pending != nil {
 		t.Fatal("saved a kill with it off")
 	}
 }
@@ -106,5 +101,24 @@ func TestPruneTakesKillsFirst(t *testing.T) {
 	}
 	if len(left) != 2 || !left["PENTA KILL as Ahri"] || !left["DOUBLE KILL as Ahri"] {
 		t.Fatalf("left %v", left)
+	}
+}
+
+// Fortnite's eliminations come some seconds late, a few at once: one clip,
+// around when they happened.
+func TestLateKillsAreOneClip(t *testing.T) {
+	m := killManager("", 0)
+	m.pending = nil
+	at := time.Now().Add(-25 * time.Second)
+	m.MomentAt("KILL", at)
+	m.MomentAt("DOUBLE KILL", at.Add(4*time.Second))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.pending
+	if p == nil {
+		t.Fatal("the first was written before the second joined it")
+	}
+	if p.title != "DOUBLE KILL" || p.small || !p.first.Equal(at.Add(-20*time.Second)) || !p.end.Equal(at.Add(12*time.Second)) {
+		t.Fatalf("%+v", p)
 	}
 }
