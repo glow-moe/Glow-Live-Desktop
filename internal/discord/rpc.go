@@ -24,6 +24,7 @@ type Activity struct {
 	State      string      `json:"state,omitempty"`
 	Timestamps *Timestamps `json:"timestamps,omitempty"`
 	Assets     *Assets     `json:"assets,omitempty"`
+	Party      *Party      `json:"party,omitempty"`
 	Buttons    []Button    `json:"buttons,omitempty"`
 }
 
@@ -39,6 +40,12 @@ type Assets struct {
 	LargeText  string `json:"large_text,omitempty"`
 	SmallImage string `json:"small_image,omitempty"`
 	SmallText  string `json:"small_text,omitempty"`
+}
+
+// Party is how many are in it: Discord writes "(5 of 8)" after the state.
+type Party struct {
+	ID   string `json:"id,omitempty"`
+	Size [2]int `json:"size"`
 }
 
 type Button struct {

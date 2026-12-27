@@ -20,3 +20,4 @@ and gets cleared.
 - Clips > Sound: the microphone has an on/off switch, the same as Game sound.
 - Clips record with sound on PCs where the app downloaded ffmpeg itself (9.1 ended on an option 9.0 took).
 - Clips: smoother on busy PCs (the recording runs at normal priority) and on Intel graphics (the picture stays on the graphics card).
+- On one of Glow's game servers, Discord says so: the map, how many are on, and a Join this server button.

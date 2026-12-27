@@ -1654,7 +1654,24 @@ func (o *Orchestrator) tick() {
 				o.push(cfg, effDelay, o.steamSnapshotPayload(s), &st)
 				app, named := steamApp(s.AppID)
 				hints := steamGameHints(cfg.Endpoint, s.AppID)
-				if hints.SelfRP {
+				// On one of Glow's own game servers. Not with a stream delay on:
+				// the map and a way in are exactly what that delay holds back.
+				var glow *poster.GlowServer
+				if effDelay == 0 {
+					glow = poster.OnGlowServer(s.AppID, time.Now())
+				}
+				if glow != nil {
+					st.Detail = joinDots(st.Detail, "on a Glow server")
+					kind := steamAppKind(s.AppID)
+					if hints.SelfRP {
+						// The game keeps its own card; ours goes next to it under glow's.
+						app, named, kind = orGlow(""), false, "glow-server"
+					}
+					act := glowServerActivity(steamActivity(s, uname, hints.Icon, named), *glow, s.Game, named)
+					if err := o.presence(o.appFor(kind, app), o.styled("steam", act, steamVars(s, hints.Icon, named))); err != nil {
+						st.Detail = joinDots(st.Detail, err.Error())
+					}
+				} else if hints.SelfRP {
 					// The game drives its own, richer Discord presence. Step off
 					// that slot so we do not fight it; the site still gets the
 					// status above.

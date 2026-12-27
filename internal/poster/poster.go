@@ -36,6 +36,50 @@ func SettingsVersion() string {
 	return v
 }
 
+// GlowServer is the Glow game server the member is playing on, as glow.moe
+// names it in its answer to a Steam frame: this PC doesn't know the server.
+type GlowServer struct {
+	AppID   int    `json:"appId"`
+	Map     string `json:"map"`
+	Mode    string `json:"mode"`
+	Players int    `json:"players"`
+	Max     int    `json:"max"`
+	URL     string `json:"url"`
+}
+
+// glowServerFor is how long an answer counts: a few quiet beats, so a site that
+// stops answering doesn't leave them "on the server" on Discord.
+const glowServerFor = 2 * time.Minute
+
+type heardServer struct {
+	s  *GlowServer
+	at time.Time
+}
+
+var glowServer atomic.Pointer[heardServer]
+
+// hearGlowServer keeps what an answer says. No word at all (another kind of
+// frame, an older site) changes nothing; null means they're on none.
+func hearGlowServer(raw json.RawMessage, now time.Time) {
+	if len(raw) == 0 {
+		return
+	}
+	var s *GlowServer
+	if json.Unmarshal(raw, &s) != nil {
+		s = nil
+	}
+	glowServer.Store(&heardServer{s, now})
+}
+
+// OnGlowServer is the Glow server the member plays this game on, or nil.
+func OnGlowServer(appID int, now time.Time) *GlowServer {
+	h := glowServer.Load()
+	if h == nil || h.s == nil || h.s.AppID != appID || now.Sub(h.at) > glowServerFor {
+		return nil
+	}
+	return h.s
+}
+
 // Watched reports whether glow.moe last said someone is watching.
 func Watched() bool { return watched.Load() }
 
@@ -87,11 +131,14 @@ func Post(endpoint, token string, delaySec int, snap any) error {
 	var ans struct {
 		Watched *bool  `json:"watched"`
 		Sv      string `json:"sv"`
+		// The Glow game server they're on; null when on none (Steam frames only).
+		GlowServer json.RawMessage `json:"glowServer"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&ans) == nil {
 		if ans.Watched != nil {
 			watched.Store(*ans.Watched)
 		}
+		hearGlowServer(ans.GlowServer, time.Now())
 		if ans.Sv != "" && len(ans.Sv) <= 64 {
 			settingsVersion.Store(ans.Sv)
 		}
