@@ -464,7 +464,7 @@
       <div class="uname" id="cs-head" style="font-size:15px">Turn on Clips</div>
       <div id="cs-setup">
       <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. It's off until you turn it on here. Pick what you want, you can change it any time in Clips.</div>
-      <label class="srow"><span class="st"><b>Save clips of my big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
+      <label class="srow"><span class="st"><b>Save clips of my kills and big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
       <div class="muted" style="margin:10px 0 12px; font-size:12px">The first time, it gets ffmpeg (about 115 MB), the free video tool clips are made with.</div>
@@ -505,7 +505,7 @@
           <div id="ctab-pc">
             <!-- What's shown (a game, clips or screenshots), and picking several to delete. -->
             <div class="chead cfilter" id="cf-row">
-              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="shot">Screenshots</button></div>
+              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button></div>
               <select class="sel cfsel" id="cf-game"><option value="">Every game</option></select>
               <span style="margin-left:auto"></span>
               <button class="btn ghost csmall" id="cf-select">Select</button>
@@ -534,6 +534,7 @@
               <h2>Recording</h2>
               <p>The app keeps the last seconds of your game and saves a clip on a big play: a penta, an ace, a steal, a Victory Royale, a win, a Steam achievement. Clips stay on this PC.</p>
               <label class="srow"><span class="st"><b>Save clips of my big plays</b><small>The buffer runs only while a game is open</small></span><span class="sw"><input type="checkbox" id="clips-on" /><span></span></span></label>
+              <label class="srow"><span class="st"><b>Every kill too</b><small>League, CS2, VALORANT and Dota 2. They stay on this PC until you post them, and go first when the folder is full.</small></span><span class="sw"><input type="checkbox" id="clips-kills" /><span></span></span></label>
               <div class="srow"><span class="st"><b>Before the play</b><small>How much of the lead-up a big play keeps</small></span>
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
@@ -1049,6 +1050,7 @@
         $("clips-sound").checked = c.clipsSound !== false;
         $("clips-shots").checked = c.clipsShots !== false;
         $("clips-toast").checked = c.clipsToast !== false;
+        $("clips-kills").checked = c.clipsKills !== false;
         $("shot-key").textContent = c.clipsShotKey || "F9";
         clipsConsent = c.clipsConsent === true;
         clipsRules = c.clipsRules === true;
@@ -1106,6 +1108,7 @@
       };
       $("clips-maxgb").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
       $("clips-sound").onchange = () => api("config", { clipsSound: $("clips-sound").checked });
+      $("clips-kills").onchange = () => api("config", { clipsKills: $("clips-kills").checked });
       $("clips-toast").onchange = () => api("config", { clipsToast: $("clips-toast").checked });
       $("clips-shots").onchange = () => api("config", { clipsShots: $("clips-shots").checked }).then(() => loadClips());
       // First run: nothing records or goes up until the member says what they want.
@@ -1783,7 +1786,7 @@
         $("cnt-pc").textContent = all.length || "";
         fillGames(all);
         renderClipGames(st, all);
-        const clips = all.filter((c) => (!cf.kind || (cf.kind === "shot") === (c.kind === "shot")) && (!cf.game || c.game === cf.game));
+        const clips = all.filter((c) => (!cf.kind || cf.kind === (c.kind === "shot" ? "shot" : c.kill ? "kill" : "clip")) && (!cf.game || c.game === cf.game));
         // Picked ones that are gone (deleted, pruned) drop out.
         for (const id of [...cf.picked]) if (!all.some((c) => c.id === id)) cf.picked.delete(id);
         showPicked();

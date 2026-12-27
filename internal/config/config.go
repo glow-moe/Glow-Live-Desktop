@@ -98,7 +98,9 @@ type Config struct {
 	// for the account); ClipsShotKey is that key.
 	ClipsShots bool `json:"clipsShots"`
 	// ClipsToast: a small note on screen in game (recording, clip saved).
-	ClipsToast   bool   `json:"clipsToast"`
+	ClipsToast bool `json:"clipsToast"`
+	// ClipsKills: every kill is a clip on this PC, never sent by itself.
+	ClipsKills   bool   `json:"clipsKills"`
 	ClipsShotKey string `json:"clipsShotKey,omitempty"`
 	// ClipsQuality: "" (the screen's own size, 60 FPS), "1080p60", "720p60"
 	// or "720p30". ClipsOffGames: games nothing records in, as clips name
@@ -164,6 +166,7 @@ func Default() Config {
 		ClipsSound:         true,
 		ClipsShots:         true,
 		ClipsToast:         true,
+		ClipsKills:         true,
 		ClipsShotKey:       "F9",
 	}
 }

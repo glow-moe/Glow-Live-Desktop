@@ -29,7 +29,7 @@ const (
 	segSeconds = 2  // length of one buffer piece
 	segWrap    = 40 // pieces kept, so the buffer holds 80 seconds
 	maxClipSec = 60 // a run of moments merges into one clip up to this long
-	keepClips  = 100
+	keepClips  = 200
 	keepBytes  = 10 << 30 // 10 GB of clips before the oldest go, unless set
 	// The buffer keeps running this long after a game ends, so a moment read
 	// from the end of game screen still has its seconds.
@@ -65,6 +65,8 @@ type Settings struct {
 	ShotKey string
 	// Toast: the note on screen in game (recording, clip saved).
 	Toast bool
+	// Kills: every kill is a clip too, not only the big plays (smallKill).
+	Kills bool
 	// Quality: "" (the screen's own size, 60 FPS), "1080p60", "720p60" or
 	// "720p30" (lighter for the PC and the disk). This PC's own, not synced.
 	Quality string
@@ -145,7 +147,8 @@ type Clip struct {
 	At      int64   `json:"at"` // when the moment happened, unix ms
 	Seconds float64 `json:"seconds"`
 	Bytes   int64   `json:"bytes"`
-	Auto    bool    `json:"auto"` // caught by the app, not the clip key
+	Auto    bool    `json:"auto"`           // caught by the app, not the clip key
+	Kill    bool    `json:"kill,omitempty"` // a single kill (smallKill)
 	// Posted: it's up on glow.moe (until Expires). Post: a post running, or
 	// why the last one failed.
 	Posted *Posted    `json:"posted,omitempty"`
@@ -205,6 +208,7 @@ type pendingSave struct {
 	end    time.Time // keep recording until here
 	first  time.Time // the clip starts here
 	clean  bool      // the game was in front for all of it (auto.go)
+	small  bool      // only single kills so far (smallKill)
 }
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
@@ -224,8 +228,9 @@ type Manager struct {
 	diskAt    time.Time // last look at the free space (diskLowLocked)
 	diskLow   bool
 	pending   *pendingSave
-	saving    bool
-	starting  bool // a buffer is being started (startLocked)
+	saving    int       // clips being written right now
+	lastEnd   time.Time // where the last clip ended
+	starting  bool      // a buffer is being started (startLocked)
 	lastErr   string
 	hotkey    string
 	hotkeyOff func()
@@ -337,7 +342,7 @@ func (m *Manager) SetSettings(s Settings) {
 	// Sound changes need a new buffer; it starts again on the next apply.
 	if m.set.Audio != s.Audio || m.set.Out != s.Out || m.set.Mic != s.Mic || m.set.Quality != s.Quality {
 		m.guard = crashGuard{} // the member changed something: everything gets its try again
-		if m.rec != nil && m.pending == nil && !m.saving {
+		if m.rec != nil && m.pending == nil && m.saving == 0 {
 			m.rec.stop()
 			m.rec = nil
 		}
@@ -442,6 +447,9 @@ func isWin(title string) bool {
 	return strings.HasPrefix(t, "VICTORY") && !strings.HasPrefix(t, "VICTORY ROYALE")
 }
 
+// killLead is the least a single kill's clip keeps before the kill.
+const killLead = 8 * time.Second
+
 // Moment saves a clip around a big play the app caught.
 func (m *Manager) Moment(title string) { m.save(title, true) }
 
@@ -458,11 +466,17 @@ func (m *Manager) save(title string, auto bool) bool {
 		m.lastErr = diskLowNote
 		return false
 	}
+	small := auto && smallKill(title)
+	if small && !m.set.Kills {
+		return false
+	}
 	// "Got it": a short sound the moment a clip starts (asked for or caught).
-	if m.set.Sound && m.pending == nil {
+	// A single kill saves without a word; the bigger play it turns into speaks.
+	fresh := !small && (m.pending == nil || m.pending.small)
+	if m.set.Sound && fresh {
 		go clickSound()
 	}
-	if m.set.Toast && m.pending == nil && !m.saving {
+	if m.set.Toast && fresh {
 		if auto {
 			go showToast("Clipped", strings.TrimSpace(title+" · saved to your clips"))
 		} else {
@@ -485,13 +499,27 @@ func (m *Manager) save(title string, auto bool) bool {
 			p.end = end
 		}
 		// The bigger play names the clip (a triple that became a penta).
-		if auto && (!p.auto || momentScore(title) > momentScore(p.title)) {
+		// A single kill doesn't rename the member's own clip (the key).
+		if auto && !(small && !p.auto) && (!p.auto || momentScore(title) > momentScore(p.title)) {
 			p.title, p.auto = title, true
+			if end := now.Add(after); !small && end.After(p.end) {
+				// A long run of kills filled the minute: the play itself is what
+				// stays whole, the start goes.
+				p.end, p.first = end, end.Add(-maxClipSec*time.Second)
+			}
+		}
+		if p.small && !small {
+			p.small = false
+			if !auto {
+				p.title, p.auto = "", false // the clip key: the member's own clip
+			}
+			// The lead-up a single kill's clip leaves out (below).
+			lead := p.at.Add(-time.Duration(m.set.Before) * time.Second)
+			if lead.Before(p.first) && p.end.Sub(lead) <= maxClipSec*time.Second {
+				p.first = lead
+			}
 		}
 		return true
-	}
-	if m.saving {
-		return false
 	}
 	before := time.Duration(m.set.Before) * time.Second
 	if !auto {
@@ -500,7 +528,17 @@ func (m *Manager) save(title string, auto bool) bool {
 	if win && before < winBefore {
 		before = winBefore // the last fight, not only the end
 	}
-	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: now.Add(-before)}
+	first := now.Add(-before)
+	if small {
+		// Kills close together: don't save the last clip's seconds again.
+		if from := m.lastEnd.Add(-3 * time.Second); from.After(first) {
+			first = from
+			if lead := now.Add(-killLead); first.After(lead) {
+				first = lead
+			}
+		}
+	}
+	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small}
 	go m.finish(m.rec)
 	return true
 }
@@ -520,14 +558,15 @@ func (m *Manager) finish(rec recorder) {
 	m.mu.Lock()
 	p := m.pending
 	m.pending = nil
-	m.saving = true
+	m.lastEnd = p.end
+	m.saving++
 	dir := m.libraryDirLocked()
 	p.clean = cleanSpan(m.focus, p.first, p.end, p.at)
 	m.mu.Unlock()
 
 	clip, err := writeClip(rec.ringDir(), dir, *p)
 	m.mu.Lock()
-	m.saving = false
+	m.saving--
 	if err != nil {
 		m.lastErr = "Couldn't save the clip: " + err.Error()
 		applog.Printf("clips: save failed: %v", err)
@@ -537,8 +576,8 @@ func (m *Manager) finish(rec recorder) {
 	}
 	cb := m.onSaved
 	maxBytes := int64(m.set.MaxGB) << 30
-	if err == nil {
-		m.session++ // for the end-of-game notice (Follow)
+	if err == nil && !p.small {
+		m.session++ // for the end-of-game notice (Follow); single kills alone don't open it
 	}
 	if err == nil && p.auto && p.clean && m.set.AutoPost && momentScore(p.title) >= autoMin {
 		m.autoQueue = append(m.autoQueue, clip.ID)
@@ -611,7 +650,7 @@ func (m *Manager) apply() {
 		time.AfterFunc(stopGrace+time.Second, m.apply)
 		return
 	}
-	if time.Now().After(m.stopAt) && m.pending == nil && !m.saving {
+	if time.Now().After(m.stopAt) && m.pending == nil && m.saving == 0 {
 		m.stopLocked()
 	}
 }
@@ -682,7 +721,7 @@ func (m *Manager) startLocked() {
 
 func (m *Manager) stopLocked() {
 	m.stopAt = time.Time{}
-	if m.rec == nil || m.pending != nil || m.saving {
+	if m.rec == nil || m.pending != nil || m.saving > 0 {
 		return
 	}
 	m.rec.stop()
@@ -760,7 +799,7 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	s := State{
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
-		Saving: m.saving || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
+		Saving: m.saving > 0 || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
 		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After, FFGet: m.ffget,
 		DiskLow: m.diskLow,
 	}
@@ -1033,7 +1072,7 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 	if st, err := os.Stat(out); err == nil {
 		size = st.Size()
 	}
-	return Clip{ID: id, Title: title, Game: p.game, At: meta.At, Seconds: seconds, Bytes: size, Auto: p.auto}, nil
+	return Clip{ID: id, Title: title, Game: p.game, At: meta.At, Seconds: seconds, Bytes: size, Auto: p.auto, Kill: p.small}, nil
 }
 
 // clipID names the file after the time and the moment, and never reuses one.
@@ -1164,7 +1203,7 @@ func list(dir string) []Clip {
 		if posted != nil && posted.Expires <= time.Now().UnixMilli() {
 			posted = nil // its 30 days on glow.moe are over
 		}
-		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Posted: posted})
+		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Kill: meta.Auto && smallKill(meta.Title), Posted: posted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out
@@ -1190,10 +1229,20 @@ func prune(dir string, maxBytes int64) {
 		applog.Printf("clips: removed old clip %s", c.ID)
 	}
 	left := len(all)
-	for _, posted := range []bool{false, true} {
+	// Single kills make room first, then what was never posted, then the rest.
+	rank := func(c Clip) int {
+		switch {
+		case c.Posted != nil:
+			return 2
+		case c.Kill:
+			return 0
+		}
+		return 1
+	}
+	for turn := 0; turn <= 2; turn++ {
 		for i := len(all) - 1; i > 0 && (total > maxBytes || left > keepClips); i-- { // the newest always stays
 			c := all[i]
-			if gone[c.ID] || (c.Posted != nil) != posted {
+			if gone[c.ID] || rank(c) != turn {
 				continue
 			}
 			drop(c)

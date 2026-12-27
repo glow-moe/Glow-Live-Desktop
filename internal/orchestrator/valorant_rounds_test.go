@@ -31,9 +31,9 @@ func TestValorantRoundClips(t *testing.T) {
 		t.Fatal("an older match's details were used")
 	}
 	o.valorantKeep(&valorant.Final{EndedAt: now.Add(time.Hour).UnixMilli(), Rounds: []valorant.FinalRound{
-		{N: 1, Kills: 5}, {N: 2, Kills: 1}, {N: 3, Kills: 3, Clutch: 3}, {N: 4, Kills: 4}, {N: 5, Kills: 3},
+		{N: 1, Kills: 5}, {N: 2, Kills: 1}, {N: 3, Kills: 3, Clutch: 3}, {N: 4, Kills: 4}, {N: 5, Kills: 3}, {N: 6},
 	}})
-	want := map[int]string{1: "ACE on Ascent", 3: "CLUTCH 1v3 on Ascent", 4: "4K on Ascent", 5: "3K on Ascent"}
+	want := map[int]string{1: "ACE on Ascent", 2: "KILL on Ascent", 3: "CLUTCH 1v3 on Ascent", 4: "4K on Ascent", 5: "3K on Ascent"}
 	if len(kept) != len(want) {
 		t.Fatalf("kept %v", kept)
 	}

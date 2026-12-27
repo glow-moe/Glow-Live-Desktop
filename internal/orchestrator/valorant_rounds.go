@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/valorant"
@@ -99,7 +100,7 @@ func (o *Orchestrator) valorantKeep(f *valorant.Final) {
 	}
 	// A win: the last round is the VICTORY clip, unless it's a bigger play
 	// already (an ace that ended the match stays the ace).
-	if last > 0 && won(f) && keep[last] == "" {
+	if last > 0 && won(f) && (keep[last] == "" || smallRound(keep[last])) {
 		keep[last] = "VICTORY" + onMap(r.mapName)
 	}
 	o.mu.Lock()
@@ -111,7 +112,7 @@ func (o *Orchestrator) valorantKeep(f *valorant.Final) {
 }
 
 // roundTitle names a round worth a clip, "" for the rest: an ace, a 4K, a
-// clutch against two or more, a 3K.
+// clutch against two or more, a 3K, and any other kill.
 func roundTitle(rd valorant.FinalRound, mapName string) string {
 	where := onMap(mapName)
 	switch {
@@ -123,8 +124,17 @@ func roundTitle(rd valorant.FinalRound, mapName string) string {
 		return fmt.Sprintf("CLUTCH 1v%d%s", rd.Clutch, where)
 	case rd.Kills == 3:
 		return "3K" + where
+	case rd.Kills == 2:
+		return "2K" + where
+	case rd.Kills == 1:
+		return "KILL" + where
 	}
 	return ""
+}
+
+// smallRound: a round kept only for a kill or two; a win is the better name.
+func smallRound(title string) bool {
+	return strings.HasPrefix(title, "KILL") || strings.HasPrefix(title, "2K")
 }
 
 func onMap(mapName string) string {

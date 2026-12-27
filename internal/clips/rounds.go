@@ -70,14 +70,18 @@ func (m *Manager) KeepRounds(session string, keep map[int]string) {
 	ids := m.rounds[session]
 	delete(m.rounds, session)
 	lib := m.libraryDirLocked()
-	autoPost := m.set.AutoPost
+	autoPost, kills := m.set.AutoPost, m.set.Kills
 	maxBytes := int64(m.set.MaxGB) << 30
 	cb, told := m.onSaved, m.onSession
 	m.mu.Unlock()
 	src := roundsDir(session)
 	defer os.RemoveAll(src)
 	var kept []Clip
+	big := 0
 	for n, title := range keep {
+		if smallKill(title) && !kills {
+			continue
+		}
 		id, ok := ids[n]
 		if !ok {
 			continue
@@ -102,8 +106,11 @@ func (m *Manager) KeepRounds(session string, keep map[int]string) {
 		if writeMeta(lib, newID, meta) != nil {
 			continue
 		}
-		c := Clip{ID: newID, Title: title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Auto: true}
+		c := Clip{ID: newID, Title: title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Auto: true, Kill: smallKill(title)}
 		kept = append(kept, c)
+		if !smallKill(title) {
+			big++
+		}
 		applog.Printf("clips: kept round %d as %q", n, title)
 		m.mu.Lock()
 		if autoPost && meta.Clean && momentScore(title) >= autoMin {
@@ -127,8 +134,8 @@ func (m *Manager) KeepRounds(session string, keep map[int]string) {
 	}
 	// The game's end notice came before the details: this one says what the
 	// rounds gave.
-	if told != nil {
-		told(len(kept))
+	if told != nil && big > 0 {
+		told(big)
 	}
 }
 

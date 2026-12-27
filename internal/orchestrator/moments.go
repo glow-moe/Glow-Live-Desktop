@@ -121,13 +121,15 @@ func dotaName(run int) string {
 		return "TRIPLE KILL"
 	case run == 2:
 		return "DOUBLE KILL"
+	case run == 1:
+		return "KILL"
 	}
 	return ""
 }
 
 // dotaMulti: a double kill up to a rampage, from the kill count and the game
 // clock in Dota's game state (it doesn't say multi-kills itself). Ultra kill
-// and rampage flash on Discord; a double or a triple is a clip alone.
+// and rampage flash on Discord; a kill, a double or a triple is a clip alone.
 func (o *Orchestrator) dotaMulti(s dota.Summary, now time.Time) {
 	if s.Hero == "" {
 		return
@@ -226,6 +228,48 @@ func (o *Orchestrator) leaguePenta(s snapshot.Snapshot, now time.Time) {
 			o.flashMoment(key+":steal", stealLine(e.Text)+as, now)
 		}
 	}
+}
+
+// leagueKills: each kill of the member's own, for the clips (every kill is
+// one; those close together stay one clip, named after the biggest). From the
+// game's own events: only fresh ones, so an app opened mid-match doesn't clip
+// what happened before.
+func (o *Orchestrator) leagueKills(data *live.AllGameData, s snapshot.Snapshot, now time.Time) {
+	me := strings.TrimSpace(s.Me.RiotName)
+	if data == nil || me == "" {
+		return
+	}
+	for _, e := range data.Events.Events {
+		if e.EventName != "ChampionKill" || !strings.EqualFold(strings.TrimSpace(e.KillerName), me) || data.GameData.GameTime-e.EventTime > killFresh {
+			continue
+		}
+		o.catchOnce(fmt.Sprintf("lol:kill:%s:%d:%.2f", s.Me.ChampKey, e.EventID, e.EventTime), "KILL as "+s.Me.ChampName, now)
+	}
+}
+
+// killFresh: a kill older than this (game seconds) was before the app looked.
+const killFresh = 15
+
+// cs2Kills: a round's first kills (cs2Ace has the 3K and up), in the modes
+// played in rounds.
+func (o *Orchestrator) cs2Kills(s cs2.Summary, now time.Time) {
+	if !s.Self || s.RoundKills < 1 {
+		return
+	}
+	name := "KILL"
+	switch s.Mode {
+	case "competitive", "premier":
+		if s.RoundKills > 2 {
+			return
+		}
+		if s.RoundKills == 2 {
+			name = "2K"
+		}
+	case "wingman", "casual":
+	default:
+		return
+	}
+	o.catchOnce(fmt.Sprintf("cs2:%s:%d:kill%d", s.Map, s.Kills-s.RoundKills, s.RoundKills), name+" on "+cs2MapName(s.Map), now)
 }
 
 // stealLine is the big line for "stole Baron Nashor" / "stole a Cloud Drake".

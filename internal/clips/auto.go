@@ -108,8 +108,20 @@ func momentScore(title string) int {
 		return 30
 	case strings.HasPrefix(t, "DOUBLE"):
 		return 15
+	case strings.HasPrefix(t, "2K"):
+		return 10
+	case strings.HasPrefix(t, "KILL"):
+		return 5
 	}
 	return 50
+}
+
+// smallKill: a kill that isn't a big play ("KILL as Ahri", "2K on Mirage").
+// Saved like the rest (Settings.Kills), without a sound or a note, never
+// auto-posted, and the first to go when the folder is full.
+func smallKill(title string) bool {
+	t := strings.ToUpper(strings.TrimSpace(title))
+	return strings.HasPrefix(t, "KILL ") || t == "KILL" || strings.HasPrefix(t, "2K")
 }
 
 // autoMin: plays below this are saved on the PC but never auto-posted (a

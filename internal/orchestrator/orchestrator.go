@@ -1502,6 +1502,7 @@ func (o *Orchestrator) tick() {
 				st := Status{Game: "cs2", InGame: true, Detail: cs2Detail(sum), AppID: cs2.AppID, GameName: "Counter-Strike 2", Pushes: o.pushes, Delay: effDelay}
 				o.push(cfg, effDelay, cs2Push{Game: "cs2", Live: true, UpdatedAt: time.Now().UnixMilli(), Raw: frame}, &st)
 				app, _ := steamApp(cs2.AppID)
+				o.cs2Kills(sum, time.Now())
 				o.cs2Ace(sum, time.Now())
 				o.cs2Win(sum, time.Now())
 				o.presence(o.appFor("cs2", app), o.withFlash(o.styled("cs2", cs2Activity(sum, uname), cs2Vars(sum)), time.Now()))
@@ -1570,6 +1571,7 @@ func (o *Orchestrator) tick() {
 		o.push(cfg, effDelay, snap, &st)
 		o.cacheOverlay(snap)
 		leagueOverlay = true
+		o.leagueKills(data, snap, time.Now())
 		o.leaguePenta(snap, time.Now())
 		o.leagueWin(data, snap, time.Now())
 		o.presence(o.appFor("lol-game", orGlow(appLoL)), o.withFlash(o.styled("lol-game", leagueActivity(snap, data.GameData.GameTime, uname), leagueVars(snap)), time.Now()))

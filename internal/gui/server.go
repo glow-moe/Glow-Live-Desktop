@@ -745,6 +745,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsSound         *bool   `json:"clipsSound"`
 			ClipsShots         *bool   `json:"clipsShots"`
 			ClipsToast         *bool   `json:"clipsToast"`
+			ClipsKills         *bool   `json:"clipsKills"`
 			ClipsShotKey       *string `json:"clipsShotKey"`
 			ClipsQuality       *string `json:"clipsQuality"`
 			ClipsOffGame       *struct {
@@ -851,6 +852,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsToast != nil {
 			s.cfg.ClipsToast = *body.ClipsToast
 		}
+		if body.ClipsKills != nil {
+			s.cfg.ClipsKills = *body.ClipsKills
+		}
 		if body.ClipsQuality != nil && slices.Contains(clips.Qualities, *body.ClipsQuality) {
 			s.cfg.ClipsQuality = *body.ClipsQuality
 		}
@@ -914,6 +918,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsSound":         s.cfg.ClipsSound,
 		"clipsShots":         s.cfg.ClipsShots,
 		"clipsToast":         s.cfg.ClipsToast,
+		"clipsKills":         s.cfg.ClipsKills,
 		"clipsShotKey":       s.cfg.ClipsShotKey,
 		"clipsQuality":       s.cfg.ClipsQuality,
 		"clipsOffGames":      s.cfg.ClipsOffGames,

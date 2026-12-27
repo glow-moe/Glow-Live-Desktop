@@ -121,7 +121,7 @@ func TestCS2MultiKills(t *testing.T) {
 	}
 	o.cs2Ace(cs2.Summary{Self: true, Mode: "premier", Map: "de_mirage", Kills: 17, RoundKills: 2}, now.Add(time.Minute))
 	if len(*got) != 3 {
-		t.Fatal("two kills is no clip")
+		t.Fatal("two kills is no big play")
 	}
 }
 
@@ -140,7 +140,7 @@ func TestDotaMultiKills(t *testing.T) {
 	feed(7, 805)
 	feed(9, 810) // two at once: ultra kill... then rampage
 	feed(10, 815)
-	if len(*got) < 4 || (*got)[0] != "DOUBLE KILL as Pudge" || (*got)[1] != "TRIPLE KILL as Pudge" {
+	if len(*got) < 5 || (*got)[0] != "KILL as Pudge" || (*got)[1] != "DOUBLE KILL as Pudge" || (*got)[2] != "TRIPLE KILL as Pudge" {
 		t.Fatalf("caught %v", *got)
 	}
 	last := (*got)[len(*got)-1]
@@ -208,5 +208,40 @@ func TestDotaWonFromFrame(t *testing.T) {
 	lost := []byte(`{"map":{"game_state":"DOTA_GAMERULES_STATE_POST_GAME","win_team":"dire"},"player":{"team_name":"radiant"},"hero":{"name":"npc_dota_hero_lina"}}`)
 	if dota.Summarize(lost).Won {
 		t.Fatal("a loss is no win")
+	}
+}
+
+func TestLeagueKills(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	now := time.Unix(1000, 0)
+	var s snapshot.Snapshot
+	s.Me.RiotName, s.Me.ChampName, s.Me.ChampKey = "Melocet", "Ahri", "Ahri"
+	d := &live.AllGameData{}
+	d.GameData.GameTime = 700
+	d.Events.Events = []live.Event{
+		{EventID: 3, EventName: "ChampionKill", EventTime: 200, KillerName: "Melocet", VictimName: "Zed"}, // before the app opened
+		{EventID: 8, EventName: "ChampionKill", EventTime: 695, KillerName: "Someone", VictimName: "Melocet"},
+		{EventID: 9, EventName: "ChampionKill", EventTime: 698, KillerName: "melocet", VictimName: "Zed"},
+	}
+	o.leagueKills(d, s, now)
+	o.leagueKills(d, s, now.Add(time.Second)) // the same events again
+	if len(*got) != 1 || (*got)[0] != "KILL as Ahri" || o.flash.text != "" {
+		t.Fatalf("caught %v flash %q", *got, o.flash.text)
+	}
+}
+
+func TestCS2Kills(t *testing.T) {
+	o := &Orchestrator{}
+	got := caughtList(o)
+	now := time.Unix(1000, 0)
+	for i := 1; i <= 3; i++ {
+		o.cs2Kills(cs2.Summary{Self: true, Mode: "premier", Map: "de_mirage", Kills: 4 + i, RoundKills: i}, now)
+		o.cs2Kills(cs2.Summary{Self: true, Mode: "premier", Map: "de_mirage", Kills: 4 + i, RoundKills: i}, now)
+	}
+	o.cs2Kills(cs2.Summary{Self: false, Mode: "premier", Map: "de_mirage", Kills: 9, RoundKills: 1}, now) // spectating
+	o.cs2Kills(cs2.Summary{Self: true, Mode: "deathmatch", Map: "de_mirage", Kills: 1, RoundKills: 1}, now)
+	if len(*got) != 2 || (*got)[0] != "KILL on Mirage" || (*got)[1] != "2K on Mirage" {
+		t.Fatalf("caught %v", *got)
 	}
 }
