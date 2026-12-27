@@ -520,6 +520,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/avatar", s.hAvatar)
 	mux.HandleFunc("/api/open-settings", s.hOpenSettings)
 	mux.HandleFunc("/api/open-profile", s.hOpenProfile)
+	mux.HandleFunc("/api/open-terms", s.hOpenTerms)
 	mux.HandleFunc("/api/minimize", s.hMinimize)
 	mux.HandleFunc("/api/window", s.hWindow)
 	mux.HandleFunc("/api/prefs", s.hPrefs)
@@ -567,6 +568,15 @@ func (s *Server) hOpenProfile(w http.ResponseWriter, _ *http.Request) {
 		openURL(base + "/" + url.PathEscape(name))
 	}
 	writeJSON(w, map[string]any{"ok": name != ""})
+}
+
+// hOpenTerms opens glow.moe's terms (the clip rules' link).
+func (s *Server) hOpenTerms(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	base := pair.BaseFrom(s.cfg.Endpoint)
+	s.mu.Unlock()
+	openURL(base + "/legal/terms")
+	writeJSON(w, map[string]any{"ok": true})
 }
 
 // hLive serves the current masked League snapshot ({live,snapshot}) for a
@@ -730,6 +740,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsOut           *string `json:"clipsOut"`
 			ClipsMic           *string `json:"clipsMic"`
 			ClipsConsent       *bool   `json:"clipsConsent"`
+			ClipsRules         bool    `json:"clipsRules"`
 			ClipsMaxGB         *int    `json:"clipsMaxGB"`
 			ClipsSound         *bool   `json:"clipsSound"`
 			ClipsShots         *bool   `json:"clipsShots"`
@@ -825,6 +836,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		if body.ClipsConsent != nil {
 			s.cfg.ClipsConsent = *body.ClipsConsent
 		}
+		if body.ClipsRules && s.cfg.ClipsRulesAt == 0 {
+			s.cfg.ClipsRulesAt = time.Now().UnixMilli()
+		}
 		if body.ClipsMaxGB != nil && *body.ClipsMaxGB >= 1 && *body.ClipsMaxGB <= 2000 {
 			s.cfg.ClipsMaxGB = *body.ClipsMaxGB
 		}
@@ -895,6 +909,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsOut":           s.cfg.ClipsOut,
 		"clipsMic":           s.cfg.ClipsMic,
 		"clipsConsent":       s.cfg.ClipsConsent,
+		"clipsRules":         s.cfg.ClipsRulesAt > 0,
 		"clipsMaxGB":         s.cfg.ClipsMaxGB,
 		"clipsSound":         s.cfg.ClipsSound,
 		"clipsShots":         s.cfg.ClipsShots,

@@ -21,3 +21,4 @@ and gets cleared.
 - Clips record with sound on PCs where the app downloaded ffmpeg itself (9.1 ended on an option 9.0 took).
 - Clips: smoother on busy PCs (the recording runs at normal priority) and on Intel graphics (the picture stays on the graphics card).
 - On one of Glow's game servers, Discord says so: the map and its picture, how many are on, and a Join this server button.
+- Clips: turning them on asks for a yes to the clip rules (no NSFW, no real-life gore, no hate or harassment, only your own clips). Anyone with Clips on already is asked once.

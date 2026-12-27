@@ -86,6 +86,9 @@ type Config struct {
 	// ClipsConsent: the member said yes on the first-run Clips card. Until
 	// then nothing records and nothing goes to glow.moe.
 	ClipsConsent bool `json:"clipsConsent,omitempty"`
+	// ClipsRulesAt: when they said yes to the clip rules (unix ms, 0 = not
+	// yet). Nothing is sent to glow.moe on its own before that.
+	ClipsRulesAt int64 `json:"clipsRulesAt,omitempty"`
 	// ClipsMaxGB: the clips folder's size before the oldest clips go (never
 	// posted ones first).
 	ClipsMaxGB int `json:"clipsMaxGB,omitempty"`

@@ -27,7 +27,7 @@ func clipSettings(c config.Config) clips.Settings {
 	// Nothing records and nothing goes up before the member's yes on the
 	// first-run Clips card (ClipsConsent).
 	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
-		AutoPost: c.ClipsAutoPost && c.ClipsConsent, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
+		AutoPost: c.ClipsAutoPost && c.ClipsConsent && c.ClipsRulesAt > 0, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
 		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey, Toast: c.ClipsToast,
 		Quality: c.ClipsQuality, OffGames: c.ClipsOffGames}
 }
@@ -238,13 +238,22 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"state": st, "clips": s.clips.List(), "quota": quota, "glow": remote})
 }
 
+// withRules tells glow.moe when the member said yes to the clip rules, with
+// each upload it starts: the account keeps the first.
+func withRules(body any, at int64) {
+	if m, ok := body.(map[string]any); ok && m["action"] == "start" && at > 0 {
+		m["rulesAt"] = at
+	}
+}
+
 // clipSite is the account's line to glow.moe's clip endpoint.
 func (s *Server) clipSite() clips.SiteCall {
 	s.mu.Lock()
-	base, tok, name := pair.BaseFrom(s.cfg.Endpoint), s.cfg.Token, s.username
+	base, tok, name, rulesAt := pair.BaseFrom(s.cfg.Endpoint), s.cfg.Token, s.username, s.cfg.ClipsRulesAt
 	s.mu.Unlock()
 	s.clips.SetName(name) // glow.moe/<name> under the logo
 	return func(method string, body any, out any) (int, error) {
+		withRules(body, rulesAt)
 		return siteCall(base+"/api/live/clips", tok, 20*time.Second, method, body, out)
 	}
 }

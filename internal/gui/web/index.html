@@ -119,6 +119,9 @@
       .consent { position: fixed; inset: 12px; z-index: 45; overflow-y: auto; margin: 0; box-shadow: 0 18px 50px rgba(42, 23, 54, 0.35); }
       .consent .srow { padding: 8px 10px; }
       .consent .btn { margin-top: 12px; }
+      .consent .rules { border: 1px solid rgba(255, 102, 179, 0.45); }
+      .rules a { color: inherit; font-weight: 700; }
+      .rules input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; accent-color: #d92f86; cursor: pointer; }
       /* The main screen. */
       .rbtn { width: 52px; height: 46px; flex: 0 0 auto; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee; transition: 0.15s; font: inherit; }
       .rbtn span { font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; }
@@ -458,13 +461,17 @@
     <!-- ── First run of Clips: what it does, and the member's yes ── -->
     <div class="cmodal-bg hide" id="consent-bg"></div>
     <div class="card consent hide" id="consent">
-      <div class="uname" style="font-size:15px">Turn on Clips</div>
+      <div class="uname" id="cs-head" style="font-size:15px">Turn on Clips</div>
+      <div id="cs-setup">
       <div class="muted" style="margin-top:4px">glow L!VE can keep the last seconds of your game and save a clip when you hit a big play. It's off until you turn it on here. Pick what you want, you can change it any time in Clips.</div>
       <label class="srow"><span class="st"><b>Save clips of my big plays, and when I press F8</b><small>They stay on this PC</small></span><span class="sw"><input type="checkbox" id="cs-on" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Only you see them until you press Publish. They go after 24 hours.</small></span><span class="sw"><input type="checkbox" id="cs-auto" checked /><span></span></span></label>
       <label class="srow"><span class="st"><b>Put my mic in clips</b><small>Your voice, mixed under the game</small></span><span class="sw"><input type="checkbox" id="cs-mic" /><span></span></span></label>
       <div class="muted" style="margin:10px 0 12px; font-size:12px">The first time, it gets ffmpeg (about 115 MB), the free video tool clips are made with.</div>
-      <button class="btn" id="cs-yes">Activate clips</button>
+      </div>
+      <!-- Everyone says yes to this once; the button waits for it. -->
+      <label class="srow rules"><span class="st"><b>I'll follow the clip rules</b><small>No NSFW, no real-life gore, no hate or harassment, and only clips that are yours to share. Breaking this can get your account banned. <a href="#" id="cs-terms">Read the terms</a></small></span><input type="checkbox" id="cs-rules" /></label>
+      <button class="btn" id="cs-yes" disabled>Activate clips</button>
       <a href="#" id="cs-no" class="slink" style="display:block; text-align:center; margin-top:8px">Not now</a>
     </div>
 
@@ -988,7 +995,7 @@
         e.preventDefault();
         // Clips are opt-in (Sam 12-15): until the member activates them here,
         // nothing records and ffmpeg isn't fetched.
-        if (clipsConsent === false) {
+        if (clipsConsent === false || clipsRules === false) {
           showConsent(true);
           return;
         }
@@ -1044,6 +1051,7 @@
         $("clips-toast").checked = c.clipsToast !== false;
         $("shot-key").textContent = c.clipsShotKey || "F9";
         clipsConsent = c.clipsConsent === true;
+        clipsRules = c.clipsRules === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
         $("clips-quality").value = c.clipsQuality || "";
         offGames = c.clipsOffGames || [];
@@ -1102,14 +1110,23 @@
       $("clips-shots").onchange = () => api("config", { clipsShots: $("clips-shots").checked }).then(() => loadClips());
       // First run: nothing records or goes up until the member says what they want.
       let clipsConsent = null; // null until the config is read
+      let clipsRules = null; // the same: their yes to the clip rules
       const showConsent = (on) => {
+        // Clips already on from before the rules were asked: only the rules.
+        const only = clipsConsent === true;
+        $("cs-setup").classList.toggle("hide", only);
+        $("cs-head").textContent = only ? "One thing before your clips" : "Turn on Clips";
+        $("cs-yes").textContent = only ? "Continue" : "Activate clips";
+        $("cs-rules").checked = false;
+        $("cs-yes").disabled = true;
         $("consent").classList.toggle("hide", !on);
         $("consent-bg").classList.toggle("hide", !on);
       };
       const activateClips = async () => {
         const on = $("cs-on").checked;
-        await api("config", { clipsConsent: true, clipsOn: on, clipsAutoPost: on && $("cs-auto").checked, clipsMic: $("cs-mic").checked ? "default" : "" });
-        clipsConsent = true;
+        if (!$("cs-rules").checked) return;
+        await api("config", clipsConsent === true ? { clipsRules: true } : { clipsRules: true, clipsConsent: true, clipsOn: on, clipsAutoPost: on && $("cs-auto").checked, clipsMic: $("cs-mic").checked ? "default" : "" });
+        clipsConsent = clipsRules = true;
         showConsent(false);
         const c = await api("config");
         $("clips-on").checked = c.clipsOn === true;
@@ -1117,6 +1134,8 @@
         $("btn-clips").click(); // into Clips: ffmpeg comes down there, with its progress
       };
       $("cs-yes").onclick = () => activateClips();
+      $("cs-rules").onchange = () => { $("cs-yes").disabled = !$("cs-rules").checked; };
+      $("cs-terms").onclick = (e) => { e.preventDefault(); api("open-terms", {}); };
       $("clips-ffretry").onclick = async () => { await api("clips", { action: "get-ffmpeg" }); loadClips(true); };
       // Not now: the card goes, nothing changes (Clips asks again next time).
       $("cs-no").onclick = (e) => { e.preventDefault(); showConsent(false); };
