@@ -603,7 +603,7 @@ func markFilterAt(m mark, font string, h int) string {
 
 // make720 writes a 720p copy (never bigger than the clip itself) of from..to,
 // with the logo in the corner and, mute, no sound, trying the GPU encoders
-// before x264.
+// before x264. Quiet sound comes out louder (loud.go).
 func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 	var last string
 	cut := []string{}
@@ -618,7 +618,21 @@ func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 	if mute {
 		sound = []string{"-an"}
 	}
-	for _, enc := range postEncoders {
+	var loud []string
+	if !mute {
+		if lufs, ok := loudness(ff, src, cut, dur); ok {
+			loud = loudFilter(loudGain(lufs))
+		}
+	}
+	encoders := postEncoders
+	if loud != nil {
+		// Should an ffmpeg not take the filter, the copy goes with its sound as is.
+		encoders = append(append([][]string{}, postEncoders...), postEncoders...)
+	}
+	for i, enc := range encoders {
+		if i == len(postEncoders) {
+			loud = nil
+		}
 		args := append([]string{"-hide_banner", "-loglevel", "error", "-y"}, cut...)
 		args = append(args, "-i", src)
 		if m.logo != "" {
@@ -631,6 +645,7 @@ func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 		args = append(args, enc...)
 		args = append(args, "-g", "120")
 		if !mute {
+			args = append(args, loud...)
 			args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
 		}
 		args = append(args, "-map_metadata", "-1", "-movflags", "+faststart", out)
