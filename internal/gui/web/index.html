@@ -199,6 +199,8 @@
       .ccard .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #2a1736, #6b2f6b); box-shadow: 0 10px 24px -16px rgba(42, 23, 54, 0.6); }
       .ccard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s; }
       .ccard:hover .thumb img { transform: scale(1.04); }
+      .cday { grid-column: 1 / -1; margin: 6px 0 -6px; font-size: 14px; font-weight: 800; text-align: left; }
+      .cday:first-child { margin-top: 0; }
       .cmatch .cmt { min-width: 0; display: flex; flex-direction: column; }
       .cmatch .cmt span { font-size: 12px; opacity: 0.75; }
       .ccard.folder .thumb { box-shadow: 0 -5px 0 -1px rgba(233, 164, 214, 0.55), 0 10px 24px -16px rgba(42, 23, 54, 0.6); margin-top: 5px; }
@@ -515,7 +517,7 @@
           <div id="ctab-pc">
             <!-- What's shown (a game, clips or screenshots), and picking several to delete. -->
             <div class="chead cfilter" id="cf-row">
-              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="match">Matches</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button><button data-k="fav">Favorites</button></div>
+              <div class="cseg" id="cf-kind"><button data-k="match" class="on">Matches</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button><button data-k="fav">Favorites</button></div>
               <select class="sel cfsel" id="cf-game"><option value="">Every game</option></select>
               <span style="margin-left:auto"></span>
               <button class="btn ghost csmall" id="cf-select">Select</button>
@@ -1718,7 +1720,7 @@
       let lastClips = "";
       let lastQuota = null;
       // The gallery's filters and picking (On this PC).
-      const cf = { kind: "", game: "", match: "", selecting: false, picked: new Set() };
+      const cf = { kind: "match", game: "", match: "", selecting: false, picked: new Set() };
       let shownIds = [];
       let lastAll = [];
       function fillGames(all) {
@@ -1780,6 +1782,15 @@
       };
       const matchLine = (m, when) => [m.score, m.kills == null ? "" : m.kills === 1 ? "1 kill" : m.kills + " kills", m.mode, m.seconds ? Math.max(1, Math.round(m.seconds / 60)) + " min" : "", when].filter(Boolean).join(" · ");
       const clipCount = (n) => (n === 1 ? "1 clip" : n + " clips");
+      const hour = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      // The day a clip or a match is under: "Today", "Yesterday", "Wednesday, December 23".
+      function dayName(ms) {
+        const d = new Date(ms), day = new Date();
+        if (d.toDateString() === day.toDateString()) return "Today";
+        day.setDate(day.getDate() - 1);
+        if (d.toDateString() === day.toDateString()) return "Yesterday";
+        return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+      }
       // A whole match from this PC; its favorites stay.
       async function deleteMatch(m) {
         const mine = lastAll.filter((c) => m.clips.includes(c.id));
@@ -1871,7 +1882,7 @@
         $("cf-row").classList.toggle("hide", !all.length || cf.selecting);
         $("cf-bar").classList.toggle("hide", !cf.selecting);
         shownIds = clips.map((c) => c.id);
-        for (const id of ["cf-select", "cf-clean"]) $(id).classList.toggle("hide", folders);
+        $("cf-select").classList.toggle("hide", folders);
         $("cm-bar").classList.toggle("hide", !open);
         if (open) {
           $("cm-title").textContent = matchName(open);
@@ -1880,15 +1891,23 @@
         }
         const list = $("clips-list");
         list.textContent = "";
+        let lastDay = "";
+        const under = (ms) => {
+          const d = dayName(ms);
+          if (d !== lastDay) list.append(el("div", "cday", d));
+          lastDay = d;
+        };
         if (folders)
           for (const m of matches) {
+            under(m.start);
             const show = () => { cf.match = m.id; cf.matchClip = m.clips[0]; loadClips(true); $("ctab-pc").parentElement.scrollTop = 0; };
-            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, ago(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
+            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, hour(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
           }
         for (const c of clips) {
+          if (!open) under(c.at);
           const p = c.post;
           let badge = null, bar = null, err = null;
-          let line = [gameNames[c.game] || c.game || "", ago(c.at)].filter(Boolean).join(" · ");
+          let line = [open ? "" : gameNames[c.game] || c.game || "", hour(c.at)].filter(Boolean).join(" · ");
           if (p && p.stage !== "error") {
             line = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
             bar = p.stage === "uploading" ? p.pct : null;
