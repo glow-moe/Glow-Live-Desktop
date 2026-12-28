@@ -3,6 +3,7 @@ package fortnite
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // The lines of a real unranked match, shortened: the screen being built, two
@@ -20,7 +21,8 @@ func TestElims(t *testing.T) {
 	s.feed(strings.NewReader(load + phase + "Warmup\n" + built("46.47:704") + phase + "SafeZones\n" +
 		count("49.06:011") + count("49.37:747") + built("50.00:100") +
 		"[2026.12.28-15.53.25:000][ 10]LogFort: (Show Death Spectator Menu)\n" + count("53.40:000")))
-	if len(s.elims) != 2 || s.elims[0].Format("15:04:05.000") != "15:49:06.011" || s.elims[1].Format("15:04:05.000") != "15:49:37.747" {
+	utc := func(i int) string { return s.elims[i].UTC().Format("15:04:05.000") }
+	if len(s.elims) != 2 || s.elims[0].Location() != time.Local || utc(0) != "15:49:06.011" || utc(1) != "15:49:37.747" {
 		t.Fatalf("elims = %v", s.elims)
 	}
 }

@@ -21,7 +21,7 @@ func (s *State) elimFeed(line string) bool {
 	switch {
 	case strings.Contains(line, elimLine):
 		if s.InMatch && !s.Died && (s.Phase == "Aircraft" || s.Phase == "SafeZones" || s.Phase == "EndGame") {
-			s.elims = append(s.elims, stamp(line))
+			s.elims = append(s.elims, stamp(line).Local()) // the clip is named by it
 		}
 		return true
 	case strings.Contains(line, elimBuildUp):
