@@ -199,6 +199,9 @@
       .ccard .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #2a1736, #6b2f6b); box-shadow: 0 10px 24px -16px rgba(42, 23, 54, 0.6); }
       .ccard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s; }
       .ccard:hover .thumb img { transform: scale(1.04); }
+      .cmatch .cmt { min-width: 0; display: flex; flex-direction: column; }
+      .cmatch .cmt span { font-size: 12px; opacity: 0.75; }
+      .ccard.folder .thumb { box-shadow: 0 -5px 0 -1px rgba(233, 164, 214, 0.55), 0 10px 24px -16px rgba(42, 23, 54, 0.6); margin-top: 5px; }
       .ccard .dur { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: rgba(14, 9, 22, 0.7); }
       .ccard .badge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
       .ccard .badge.up { background: #e6f7ee; color: #1f8a55; }
@@ -512,7 +515,7 @@
           <div id="ctab-pc">
             <!-- What's shown (a game, clips or screenshots), and picking several to delete. -->
             <div class="chead cfilter" id="cf-row">
-              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button><button data-k="fav">Favorites</button></div>
+              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="match">Matches</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button><button data-k="fav">Favorites</button></div>
               <select class="sel cfsel" id="cf-game"><option value="">Every game</option></select>
               <span style="margin-left:auto"></span>
               <button class="btn ghost csmall" id="cf-select">Select</button>
@@ -524,6 +527,13 @@
               <button class="btn ghost csmall" id="cf-all">Pick all shown</button>
               <button class="btn csmall cdel" id="cf-del" disabled>Delete from this PC</button>
               <button class="btn ghost csmall" id="cf-done">Done</button>
+            </div>
+            <!-- One match, open: its clips in the order they happened. -->
+            <div class="chead cmatch hide" id="cm-bar">
+              <button class="btn ghost csmall" id="cm-back">‹ Matches</button>
+              <div class="cmt"><b id="cm-title"></b><span id="cm-line"></span></div>
+              <span style="margin-left:auto"></span>
+              <button class="btn csmall cdel" id="cm-del">Delete match</button>
             </div>
             <div class="cgrid" id="clips-list"></div>
             <div class="cempty hide" id="clips-empty">No clips yet. Your next big play lands here.</div>
@@ -1343,8 +1353,8 @@
       const STAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.6l6.5-.9z"/></svg>';
       // shot: a screenshot, a small camera where a clip's length goes.
       // fav: { on, set }, the star that keeps it from ever being cleaned up.
-      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot, fav }) {
-        const c = el("button", "ccard");
+      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot, fav, count }) {
+        const c = el("button", count ? "ccard folder" : "ccard");
         const th = el("span", "thumb");
         if (img) {
           const i = el("img");
@@ -1359,6 +1369,7 @@
           d.append("Photo");
           th.append(d);
         } else if (seconds) th.append(el("span", "dur", clock(seconds)));
+        else if (count) th.append(el("span", "dur", count));
         if (badge) th.append(el("span", "badge " + badge[0], badge[1]));
         if (fav) {
           const s = el("span", "fav" + (fav.on ? " on" : ""));
@@ -1367,7 +1378,7 @@
           s.onclick = (e) => { e.stopPropagation(); fav.set(); };
           th.append(s);
         }
-        if (!shot) {
+        if (!shot && !count) {
           const p = el("span", "playic");
           p.innerHTML = PLAY;
           th.append(p);
@@ -1707,7 +1718,7 @@
       let lastClips = "";
       let lastQuota = null;
       // The gallery's filters and picking (On this PC).
-      const cf = { kind: "", game: "", selecting: false, picked: new Set() };
+      const cf = { kind: "", game: "", match: "", selecting: false, picked: new Set() };
       let shownIds = [];
       let lastAll = [];
       function fillGames(all) {
@@ -1736,10 +1747,12 @@
       for (const b of document.querySelectorAll("#cf-kind button"))
         b.onclick = () => {
           cf.kind = b.dataset.k;
+          cf.match = "";
           for (const x of document.querySelectorAll("#cf-kind button")) x.classList.toggle("on", x === b);
           loadClips(true);
         };
-      $("cf-game").onchange = () => { cf.game = $("cf-game").value; loadClips(true); };
+      $("cf-game").onchange = () => { cf.game = $("cf-game").value; cf.match = ""; loadClips(true); };
+      $("cm-back").onclick = () => { cf.match = ""; loadClips(true); };
       $("cf-select").onclick = () => { cf.selecting = true; cf.picked.clear(); loadClips(true); };
       $("cf-done").onclick = () => { cf.selecting = false; cf.picked.clear(); loadClips(true); };
       // Favorites are only picked one by one.
@@ -1759,6 +1772,24 @@
         if (!confirm(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC? This can't be undone.` + (up ? " The ones on glow stay on glow." : "") + (favs ? ` ${favs === 1 ? "One of them is a favorite." : favs + " of them are favorites."}` : ""))) return;
         await deleteMany(ids);
       };
+      // A match's name and line (clips/matches.go): only what the game told.
+      const matchName = (m) => {
+        const what = m.champ || gameNames[m.game] || m.game || "Clips";
+        const how = m.result === "win" ? (m.game === "fortnite" ? "Victory Royale" : "Victory") : m.result === "loss" ? "Defeat" : m.result === "remake" ? "Remake" : m.place > 1 ? "#" + m.place : "";
+        return [what, how].filter(Boolean).join(" · ");
+      };
+      const matchLine = (m, when) => [m.score, m.kills == null ? "" : m.kills === 1 ? "1 kill" : m.kills + " kills", m.mode, m.seconds ? Math.max(1, Math.round(m.seconds / 60)) + " min" : "", when].filter(Boolean).join(" · ");
+      const clipCount = (n) => (n === 1 ? "1 clip" : n + " clips");
+      // A whole match from this PC; its favorites stay.
+      async function deleteMatch(m) {
+        const mine = lastAll.filter((c) => m.clips.includes(c.id));
+        const go = mine.filter((c) => !c.fav), favs = mine.length - go.length;
+        if (!go.length) return toast("Only favorites here. They stay until you delete them one by one.");
+        const up = go.filter((c) => c.posted).length;
+        if (!confirm(`Delete ${clipCount(go.length)} of this match from this PC? This can't be undone.` + (favs ? ` ${favs === 1 ? "Your favorite stays." : "Your " + favs + " favorites stay."}` : "") + (up ? " The ones on glow stay on glow." : ""))) return;
+        if (!favs) cf.match = "";
+        await deleteMany(go.map((c) => c.id));
+      }
       // Clean up: clips never posted, not a favorite and over a week old.
       $("cf-clean").onclick = async () => {
         const week = Date.now() - 7 * 864e5;
@@ -1811,7 +1842,17 @@
         $("cnt-pc").textContent = all.length || "";
         fillGames(all);
         renderClipGames(st, all);
-        const clips = all.filter((c) => (!cf.kind || (cf.kind === "fav" && c.fav) || cf.kind === (c.kind === "shot" ? "shot" : c.kill ? "kill" : "clip")) && (!cf.game || c.game === cf.game));
+        const matches = (r.matches || []).filter((m) => !cf.game || m.game === cf.game);
+        // The open one, by its clips: its id changes once the final score is in.
+        let open = null;
+        if (cf.kind === "match" && cf.match) {
+          open = matches.find((m) => m.id === cf.match) || matches.find((m) => m.clips.includes(cf.matchClip));
+          cf.match = open ? open.id : "";
+          if (open) cf.matchClip = open.clips[0];
+        }
+        const folders = cf.kind === "match" && !open;
+        const byId = new Map(all.map((c) => [c.id, c]));
+        const clips = open ? open.clips.map((id) => byId.get(id)).filter(Boolean) : folders ? [] : all.filter((c) => (!cf.kind || (cf.kind === "fav" && c.fav) || cf.kind === (c.kind === "shot" ? "shot" : c.kill ? "kill" : "clip")) && (!cf.game || c.game === cf.game));
         // Picked ones that are gone (deleted, pruned) drop out.
         for (const id of [...cf.picked]) if (!all.some((c) => c.id === id)) cf.picked.delete(id);
         showPicked();
@@ -1821,17 +1862,29 @@
         const favUsed = size(all.filter((c) => c.fav));
         const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(n ? 1 : 0, Math.round(n / 1e6)) + " MB");
         $("clips-used").textContent = `Using ${gb(used)} of ${$("clips-maxgb").value} GB now` + (favUsed ? `, and ${gb(favUsed)} in favorites` : "");
-        renderGlow(r.glow, clips, force);
-        const key = JSON.stringify([cf.kind, cf.game, cf.selecting, [...cf.picked], q && [q.used, q.paused], clips.map((c) => [c.id, c.fav, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
+        renderGlow(r.glow, all, force);
+        const key = JSON.stringify([cf.kind, cf.game, cf.match, cf.kind === "match" && matches, cf.selecting, [...cf.picked], q && [q.used, q.paused], clips.map((c) => [c.id, c.fav, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
-        $("clips-empty").classList.toggle("hide", clips.length > 0);
+        $("clips-empty").classList.toggle("hide", clips.length > 0 || (folders && matches.length > 0));
         $("clips-empty").textContent = all.length ? (cf.kind === "fav" && !all.some((c) => c.fav) ? "No favorites yet. Press the star on a clip and it never gets cleaned up." : "Nothing here with these filters.") : "No clips yet. Your next big play lands here.";
         $("cf-row").classList.toggle("hide", !all.length || cf.selecting);
         $("cf-bar").classList.toggle("hide", !cf.selecting);
         shownIds = clips.map((c) => c.id);
+        for (const id of ["cf-select", "cf-clean"]) $(id).classList.toggle("hide", folders);
+        $("cm-bar").classList.toggle("hide", !open);
+        if (open) {
+          $("cm-title").textContent = matchName(open);
+          $("cm-line").textContent = matchLine(open, new Date(open.start).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+          $("cm-del").onclick = () => deleteMatch(open);
+        }
         const list = $("clips-list");
         list.textContent = "";
+        if (folders)
+          for (const m of matches) {
+            const show = () => { cf.match = m.id; cf.matchClip = m.clips[0]; loadClips(true); $("ctab-pc").parentElement.scrollTop = 0; };
+            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, ago(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
+          }
         for (const c of clips) {
           const p = c.post;
           let badge = null, bar = null, err = null;

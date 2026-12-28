@@ -40,6 +40,8 @@ func (s *Server) wireClips() {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
+		s.clips.FollowMatch(s.orch.Match())
+		s.leagueHistory(st.Game, st.InGame)
 	})
 	s.orch.OnMoment(s.clips.Moment)
 	s.orch.OnMomentAt(s.clips.MomentAt)
@@ -245,7 +247,8 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 	if remote != nil {
 		quota = remote.Quota
 	}
-	writeJSON(w, map[string]any{"state": st, "clips": s.clips.List(), "quota": quota, "glow": remote})
+	list := s.clips.List()
+	writeJSON(w, map[string]any{"state": st, "clips": list, "matches": s.clips.Matches(list), "quota": quota, "glow": remote})
 }
 
 // withRules tells glow.moe when the member said yes to the clip rules, with

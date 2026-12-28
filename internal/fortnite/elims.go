@@ -20,13 +20,20 @@ const (
 func (s *State) elimFeed(line string) bool {
 	switch {
 	case strings.Contains(line, elimLine):
+		s.Counted = s.Counted || s.InMatch
 		if s.InMatch && !s.Died && (s.Phase == "Aircraft" || s.Phase == "SafeZones" || s.Phase == "EndGame") {
 			s.elims = append(s.elims, stamp(line).Local()) // the clip is named by it
+			s.Kills++
+			s.lastElim = stamp(line)
 		}
 		return true
 	case strings.Contains(line, elimBuildUp):
 		if n := len(s.elims); n > 0 && s.elims[n-1].Equal(stamp(line)) {
 			s.elims = s.elims[:n-1]
+		}
+		if s.Kills > 0 && s.lastElim.Equal(stamp(line)) {
+			s.Kills--
+			s.lastElim = time.Time{}
 		}
 		return true
 	}

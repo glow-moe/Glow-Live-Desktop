@@ -85,6 +85,7 @@ type Server struct {
 	clipNoticeAt time.Time
 	linkCancel   context.CancelFunc // stops the browser link while it waits
 	openClips    bool
+	history      historyAsk
 	pushTimer    *time.Timer // the cloud save of the settings, just after a change (prefs.go)
 	quotaAt      time.Time
 	quotaBusy    bool

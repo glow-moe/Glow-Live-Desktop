@@ -264,6 +264,7 @@ type Manager struct {
 	watchingOnline bool
 	onBack         func(titles []string)
 	onAuto         func(Clip)
+	cur            *curMatch // the match on now (matches.go)
 }
 
 // New makes a manager; nothing records until Allow, the setting and a game.

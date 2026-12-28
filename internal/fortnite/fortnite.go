@@ -32,6 +32,8 @@ type State struct {
 	Last     *Final     // the match before, once you're back in the lobby
 	Died     bool       // you were eliminated in this match (the death screen showed)
 	Won      bool       // Fortnite says you (or your team) got the Victory Royale
+	Kills    int        // your eliminations in this match
+	Counted  bool       // Kills can be read in this match (elims.go: unranked only)
 	diedLeft int        // players left on the status line when you went out
 	Loadout  Loadout    // what you have equipped
 	Name     string     // your Epic display name (glow.moe looks up public stats by it)
@@ -54,6 +56,7 @@ type State struct {
 	stwXPName        string
 	stwLevelBefore   int
 	elims            []time.Time // eliminations not taken yet (TakeElims)
+	lastElim         time.Time
 }
 
 // Member is someone in the lobby: the name Fortnite shows (a console name
@@ -84,7 +87,9 @@ type Final struct {
 	// Won: the game's own word that you or your team won ("winning placement"),
 	// so a squad that wins after you went down counts too. The status line
 	// keeps counting while you spectate, so "1 Left" alone says nothing.
-	Won bool
+	Won     bool
+	Kills   int
+	Counted bool
 	// Died: you were eliminated before the end; Left is then the count when
 	// you went out.
 	Died     bool
@@ -147,7 +152,7 @@ func (s *State) feed(r io.Reader) {
 			if strings.Contains(path, "/Game/Maps/Frontend") {
 				// Back in the lobby: the match (if any) is over.
 				if s.InMatch {
-					f := &Final{Playlist: s.Playlist, Status: s.Status, Won: s.Won, Died: s.Died, JoinedAt: s.JoinedAt, EndedAt: stamp(line)}
+					f := &Final{Playlist: s.Playlist, Status: s.Status, Won: s.Won, Kills: s.Kills, Counted: s.Counted, Died: s.Died, JoinedAt: s.JoinedAt, EndedAt: stamp(line)}
 					if m := leftRe.FindStringSubmatch(s.Status); m != nil {
 						f.Left, _ = strconv.Atoi(m[1])
 					}
@@ -161,14 +166,14 @@ func (s *State) feed(r io.Reader) {
 					s.Last = f
 				}
 				s.InMatch, s.Map, s.Playlist, s.Phase, s.JoinedAt = false, "", "", "", time.Time{}
-				s.Died, s.Won, s.diedLeft = false, false, 0
+				s.Died, s.Won, s.diedLeft, s.Kills, s.Counted = false, false, 0, 0, false
 				s.Stw = StwRun{}
 				continue
 			}
 			// "<server>:<port>/<plugin>/<map>": a match. The server stays here.
 			if i := strings.IndexByte(path, '/'); i > 0 && strings.Contains(path[:i], ":") {
 				s.InMatch, s.Map, s.Playlist, s.Phase, s.JoinedAt = true, filepath.Base(path[i:]), "", "", stamp(line)
-				s.Died, s.Won, s.diedLeft = false, false, 0
+				s.Died, s.Won, s.diedLeft, s.Kills, s.Counted = false, false, 0, 0, false
 				s.stwStart(path[i:])
 			}
 			continue

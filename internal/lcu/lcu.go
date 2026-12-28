@@ -572,6 +572,77 @@ func fetchClientProfile(c *conn, p *ClientProfile, puuid string) {
 	}
 }
 
+// HistoryGame is one match from the client's match history.
+type HistoryGame struct {
+	ID          int64
+	CreatedAt   int64 // unix ms, before the loading screen
+	DurationSec int
+	ChampID     int
+	Queue       string
+	Kills       int
+	Deaths      int
+	Assists     int
+	Win         bool
+	Remake      bool
+
+	queue int
+}
+
+// History is the last matches the client knows, for the clips' match folders.
+func History(leaguePath string) ([]HistoryGame, error) {
+	c, err := dial(leaguePath)
+	if err != nil {
+		return nil, err
+	}
+	// The client gets it from Riot first: slower than anything else it tells.
+	c.http = &http.Client{Timeout: 30 * time.Second, Transport: lcuClient.Transport}
+	raw, err := c.getRaw("/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=50")
+	if err != nil {
+		return nil, err
+	}
+	out, err := parseHistory(raw)
+	for i := range out {
+		out[i].Queue = c.queueLabel(out[i].queue)
+	}
+	return out, err
+}
+
+func parseHistory(raw []byte) ([]HistoryGame, error) {
+	var mh struct {
+		Games struct {
+			Games []struct {
+				GameID       int64 `json:"gameId"`
+				GameCreation int64 `json:"gameCreation"`
+				GameDuration int   `json:"gameDuration"`
+				QueueID      int   `json:"queueId"`
+				Participants []struct {
+					ChampionID int `json:"championId"`
+					Stats      struct {
+						Win     bool `json:"win"`
+						Kills   int  `json:"kills"`
+						Deaths  int  `json:"deaths"`
+						Assists int  `json:"assists"`
+						Early   bool `json:"gameEndedInEarlySurrender"`
+					} `json:"stats"`
+				} `json:"participants"`
+			} `json:"games"`
+		} `json:"games"`
+	}
+	if err := jsonx.Unmarshal(raw, &mh); err != nil {
+		return nil, err
+	}
+	var out []HistoryGame
+	for _, g := range mh.Games.Games {
+		if g.GameID == 0 || g.GameCreation == 0 || len(g.Participants) == 0 {
+			continue
+		}
+		p := g.Participants[0]
+		out = append(out, HistoryGame{ID: g.GameID, CreatedAt: g.GameCreation, DurationSec: g.GameDuration, ChampID: p.ChampionID, queue: g.QueueID,
+			Kills: p.Stats.Kills, Deaths: p.Stats.Deaths, Assists: p.Stats.Assists, Win: p.Stats.Win, Remake: p.Stats.Early && g.GameDuration < 300})
+	}
+	return out, nil
+}
+
 func fetchLobby(c *conn, lob *Lobby, puuid string, sumID int64) {
 	// Modern clients serve /v2; keep /v1 as a fallback.
 	raw, err := c.getRaw("/lol-lobby/v2/lobby")

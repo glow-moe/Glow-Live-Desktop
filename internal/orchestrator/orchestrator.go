@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
+	"github.com/glow-moe/glow-collector/internal/clips"
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/ddragon"
@@ -1081,6 +1082,7 @@ type Orchestrator struct {
 	dotaRun             dotaChain               // the member's kills in a row (moments.go)
 	achievements        steam.AchievementWatch  // the Steam game's unlocks, for clips (moments.go)
 	onStatus            func(Status)            // every status set (clips follow the game)
+	match               clips.MatchInfo         // the match on now (match.go)
 	onMoment            func(string)            // each big play, once (clips save it)
 	onMomentAt          func(string, time.Time) // the same, told about late (fortniteKills)
 	fnRun               fortniteChain           // Fortnite eliminations close together
@@ -1421,6 +1423,7 @@ func (o *Orchestrator) tick() {
 	settings := o.settings
 	stale := settingsDue(settings, o.settingsAt, o.settingsTriedAt, poster.SettingsVersion(), time.Now())
 	etag := o.settingsTag
+	o.match = clips.MatchInfo{}
 	o.mu.Unlock()
 
 	// Pull the site's L!VE settings (delay + name masking) periodically, so what
@@ -1556,6 +1559,7 @@ func (o *Orchestrator) tick() {
 	if settings.Fortnite {
 		if f, ok := fortnite.Current(); ok {
 			st := Status{Game: "fortnite", InGame: f.InMatch, Detail: fortniteDetail(f), GameName: "Fortnite", Pushes: o.pushes, Delay: effDelay}
+			o.setMatch(fortniteMatch(f))
 			o.fortniteWin(f, time.Now())
 			o.fortniteKills(fortnite.TakeElims(), time.Now())
 			o.push(cfg, effDelay, fortnitePayload(f), &st)
@@ -1574,6 +1578,7 @@ func (o *Orchestrator) tick() {
 		o.push(cfg, effDelay, snap, &st)
 		o.cacheOverlay(snap)
 		leagueOverlay = true
+		o.setMatch(leagueMatch(data, snap, time.Now()))
 		o.leagueKills(data, snap, time.Now())
 		o.leaguePenta(snap, time.Now())
 		o.leagueWin(data, snap, time.Now())
