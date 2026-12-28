@@ -70,7 +70,7 @@ var downloads = downloadsDir
 // SetRole names this process in the lines it writes ("launcher" or "app").
 func SetRole(r string) { role = r }
 
-// CatchCrashes sends a fatal Go error's trace to crash.log, which the export
+// CatchCrashes sends a fatal error's trace to crash.log, which the export
 // includes. A GUI app has no console, so otherwise it's lost.
 func CatchCrashes() {
 	if Dir() == "" {
@@ -84,6 +84,9 @@ func CatchCrashes() {
 	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
+	}
+	if crashToStderr(f) {
+		return // f stays open for as long as the app runs
 	}
 	_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 	_ = f.Close()

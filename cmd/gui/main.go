@@ -119,7 +119,7 @@ func main() {
 	if install.Launch(version) {
 		return
 	}
-	applog.Printf("start %s how=%s", version, launchHow(os.Args[1:]))
+	applog.Printf("start %s how=%s at=%#x", version, launchHow(os.Args[1:]), applog.ExeBase())
 
 	// A post-update relaunch (see internal/update.Relaunch) races the old copy's
 	// shutdown; give it a moment to release the single-instance lock first.
