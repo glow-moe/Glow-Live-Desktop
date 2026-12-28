@@ -1783,14 +1783,9 @@
       const matchLine = (m, when) => [m.score, m.kills == null ? "" : m.kills === 1 ? "1 kill" : m.kills + " kills", m.mode, m.seconds ? Math.max(1, Math.round(m.seconds / 60)) + " min" : "", when].filter(Boolean).join(" · ");
       const clipCount = (n) => (n === 1 ? "1 clip" : n + " clips");
       const hour = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      // The day a clip or a match is under: "Today", "Yesterday", "Wednesday, December 23".
-      function dayName(ms) {
-        const d = new Date(ms), day = new Date();
-        if (d.toDateString() === day.toDateString()) return "Today";
-        day.setDate(day.getDate() - 1);
-        if (d.toDateString() === day.toDateString()) return "Yesterday";
-        return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
-      }
+      // Today's on top, everything before it side by side with its date.
+      const isToday = (ms) => new Date(ms).toDateString() === new Date().toDateString();
+      const when = (ms) => (isToday(ms) ? "" : new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }) + ", ") + hour(ms);
       // A whole match from this PC; its favorites stay.
       async function deleteMatch(m) {
         const mine = lastAll.filter((c) => m.clips.includes(c.id));
@@ -1893,7 +1888,7 @@
         list.textContent = "";
         let lastDay = "";
         const under = (ms) => {
-          const d = dayName(ms);
+          const d = isToday(ms) ? "Today" : "Earlier";
           if (d !== lastDay) list.append(el("div", "cday", d));
           lastDay = d;
         };
@@ -1901,13 +1896,13 @@
           for (const m of matches) {
             under(m.start);
             const show = () => { cf.match = m.id; cf.matchClip = m.clips[0]; loadClips(true); $("ctab-pc").parentElement.scrollTop = 0; };
-            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, hour(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
+            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, when(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
           }
         for (const c of clips) {
           if (!open) under(c.at);
           const p = c.post;
           let badge = null, bar = null, err = null;
-          let line = [open ? "" : gameNames[c.game] || c.game || "", hour(c.at)].filter(Boolean).join(" · ");
+          let line = [open ? "" : gameNames[c.game] || c.game || "", open ? hour(c.at) : when(c.at)].filter(Boolean).join(" · ");
           if (p && p.stage !== "error") {
             line = p.stage === "preparing" ? "Making it 720p…" : p.stage === "uploading" ? `Posting ${p.pct}%` : "Finishing…";
             bar = p.stage === "uploading" ? p.pct : null;
