@@ -194,7 +194,7 @@
       html.dark .cseg button { color: #e0b3f5; }
       html.dark .cseg button.on { background: #1a1024; color: #fff; }
       .cempty { padding: 40px 20px; border: 1px dashed #ecd2f5; border-radius: 16px; text-align: center; font-size: 13px; color: #9a7fa8; }
-      .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+      .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(230px, min(17vw, 420px)), 1fr)); gap: 16px; }
       .ccard { all: unset; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
       .ccard .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #2a1736, #6b2f6b); box-shadow: 0 10px 24px -16px rgba(42, 23, 54, 0.6); }
       .ccard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s; }
@@ -373,6 +373,9 @@
         .smodal .snav button { text-align: left; font: inherit; font-size: 13.5px; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 0; background: transparent; color: #9a7fa8; cursor: pointer; }
         .smodal .snav button.on { background: #fdf3fa; color: #a24fc0; }
         .smodal .sbody { overflow-y: auto; padding-right: 8px; max-width: 760px; }
+        /* The clips themselves use the whole window; its settings stay a readable column. */
+        .cmodal .sbody { max-width: none; }
+        .cmodal #ctab-set { max-width: 760px; }
         .smodal .ssec { margin: 0 0 30px; }
         .smodal .ssec h2 { font-size: 20px; text-transform: none; letter-spacing: 0; color: #2a1736; }
         .smodal .ssec p { font-size: 13px; margin: 4px 0 12px; }
