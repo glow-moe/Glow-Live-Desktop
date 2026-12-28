@@ -205,9 +205,9 @@
       .ccard .ct { margin-top: 6px; font-size: 13.5px; font-weight: 800; color: #2a1736; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .ccard .cm { font-size: 12px; color: #9a7fa8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .ccard .cm.err { color: #c0607a; white-space: normal; }
-      .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.9); display: flex; align-items: center; justify-content: center; padding: 24px; }
-      .pinner { position: relative; width: min(100%, 1000px); display: flex; flex-direction: column; gap: 14px; }
-      .pinner .gv { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); border-radius: 16px; overflow: hidden; background: #000; outline: none; }
+      .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.9); display: flex; align-items: flex-start; justify-content: center; padding: 62px 24px 24px; }
+      .pinner { --rest: 150px; position: relative; margin: auto; width: min(100%, max(640px, (100vh - var(--rest)) * 16 / 9)); display: flex; flex-direction: column; gap: 14px; }
+      .pinner .gv { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - var(--rest)); border-radius: 16px; overflow: hidden; background: #000; outline: none; }
       .gv video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
       .gv:fullscreen { border-radius: 0; max-height: none; }
       .gv.idle { cursor: none; }
@@ -244,7 +244,7 @@
       .pbtn.del { color: #ffadc2; }
       .pbtn:disabled { opacity: 0.6; cursor: default; }
       .pnote { color: #ffc4d4; font-size: 12.5px; }
-      .pinner:has(.popts) .gv { max-height: calc(100vh - 400px); }
+      .pinner:has(.popts) { --rest: 400px; }
       .player { overflow-y: auto; }
       .popts { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); color: #f1e9fb; }
       .poh { font-weight: 800; font-size: 14px; }
@@ -330,7 +330,7 @@
       .hookrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 4px 10px; }
       .hookrow .hookin { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       .hookrow .btn { flex: none; width: auto; min-width: 0; padding: 8px 16px; }
-      .pinner img.pimg { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 190px); object-fit: contain; border-radius: 16px; background: #000; display: block; }
+      .pinner img.pimg { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - var(--rest)); object-fit: contain; border-radius: 16px; background: #000; display: block; }
       .ccard .thumb .dur.shot { display: inline-flex; align-items: center; gap: 4px; }
       .wtext code { font-family: ui-monospace, Consolas, monospace; background: #f6e4f7; padding: 1px 5px; border-radius: 5px; }
       @media (max-width: 760px) { .wgrid { grid-template-columns: 1fr; } }
