@@ -76,6 +76,9 @@ type Config struct {
 	// waiting there for Publish; ClipsAutoPerDay of them a day (3).
 	ClipsAutoPost   bool `json:"clipsAutoPost"`
 	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
+	// ClipsAutoPublish: they go up for everyone at once instead of waiting.
+	// Off until the member turns it on.
+	ClipsAutoPublish bool `json:"clipsAutoPublish"`
 	// The clip key ("F8", "F5", "Alt+F8"...) and how many seconds it saves.
 	ClipsKey    string `json:"clipsKey,omitempty"`
 	ClipsKeySec int    `json:"clipsKeySec,omitempty"`

@@ -734,6 +734,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsHotkey        *bool   `json:"clipsHotkey"`
 			ClipsAutoPost      *bool   `json:"clipsAutoPost"`
 			ClipsAutoPerDay    *int    `json:"clipsAutoPerDay"`
+			ClipsAutoPublish   *bool   `json:"clipsAutoPublish"`
 			Theme              *string `json:"theme"`
 			ClipsKey           *string `json:"clipsKey"`
 			ClipsKeySec        *int    `json:"clipsKeySec"`
@@ -819,6 +820,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.ClipsAutoPost != nil {
 			s.cfg.ClipsAutoPost = *body.ClipsAutoPost
+		}
+		if body.ClipsAutoPublish != nil {
+			s.cfg.ClipsAutoPublish = *body.ClipsAutoPublish
 		}
 		if body.Theme != nil && (*body.Theme == "" || *body.Theme == "dark" || *body.Theme == "system") {
 			s.cfg.Theme = *body.Theme
@@ -906,6 +910,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		"clipsHotkey":        s.cfg.ClipsHotkey,
 		"clipsAutoPost":      s.cfg.ClipsAutoPost,
 		"clipsAutoPerDay":    s.cfg.ClipsAutoPerDay,
+		"clipsAutoPublish":   s.cfg.ClipsAutoPublish,
 		"clipsDir":           s.cfg.ClipsDir,
 		"theme":              s.cfg.Theme,
 		"clipsKey":           s.cfg.ClipsKey,

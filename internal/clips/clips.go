@@ -46,8 +46,10 @@ type Settings struct {
 	Dir    string // where clips go; "" = Videos\glow-live-clips
 	// AutoPost: send the best clean big plays to glow.moe after the match,
 	// waiting there for Publish (auto.go). AutoPerDay: how many a day (3).
-	AutoPost   bool
-	AutoPerDay int
+	// AutoPublish: they go up like the member's own Post, no waiting.
+	AutoPost    bool
+	AutoPerDay  int
+	AutoPublish bool
 	// Key is the clip key ("Alt+F8", "F5"...), KeySec how much it saves.
 	Key    string
 	KeySec int

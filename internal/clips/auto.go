@@ -2,7 +2,9 @@ package clips
 
 // Auto-post: the app picks the best of the big plays it clipped and sends
 // them to glow.moe on its own, after the match, where only the member sees
-// them until they press Publish (24 hours, then glow.moe drops them).
+// them until they press Publish (24 hours, then glow.moe drops them). With
+// AutoPublish (off by default) they go up like the member's own Post instead:
+// glow.moe's checks and a new account's review apply the same.
 //
 // What goes:
 //  1. Only clips the app caught (a penta, an ace, a Victory Royale), never
@@ -289,6 +291,7 @@ func (m *Manager) runAuto() {
 	if perDay <= 0 {
 		perDay = defaultDaily
 	}
+	publish := m.set.AutoPublish
 	site, onAuto, dir := m.site, m.onAuto, m.libraryDirLocked()
 	m.mu.Unlock()
 	defer func() {
@@ -337,11 +340,18 @@ func (m *Manager) runAuto() {
 		if !m.beginPost(id) {
 			continue
 		}
-		posted, err := postClip(dir, id, meta, call, true, Cut{}, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
+		posted, err := postClip(dir, id, meta, call, !publish, Cut{}, m.nameNow(), func(stage string, pct int) { m.setPost(id, stage, pct) })
+		posted.Auto = true // counts toward the day either way
 		if !m.endPost(dir, id, meta, posted, err, nil, call) {
 			continue
 		}
-		applog.Printf("clips: auto-posted %s (waits for Publish)", id)
+		how := "published"
+		if posted.Private {
+			how = "waits for Publish"
+		} else if posted.Review {
+			how = "in review"
+		}
+		applog.Printf("clips: auto-posted %s (%s)", id, how)
 		if onAuto != nil {
 			onAuto(Clip{ID: id, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Posted: &posted})
 		}

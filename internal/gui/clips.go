@@ -27,7 +27,7 @@ func clipSettings(c config.Config) clips.Settings {
 	// Nothing records and nothing goes up before the member's yes on the
 	// first-run Clips card (ClipsConsent).
 	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
-		AutoPost: c.ClipsAutoPost && c.ClipsConsent && c.ClipsRulesAt > 0, AutoPerDay: c.ClipsAutoPerDay, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
+		AutoPost: c.ClipsAutoPost && c.ClipsConsent && c.ClipsRulesAt > 0, AutoPerDay: c.ClipsAutoPerDay, AutoPublish: c.ClipsAutoPublish, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
 		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey, Toast: c.ClipsToast, Kills: c.ClipsKills,
 		Quality: c.ClipsQuality, OffGames: c.ClipsOffGames}
 }
@@ -56,7 +56,14 @@ func (s *Server) wireClips() {
 			s.mu.Lock()
 			s.clipNoticeAt = time.Now()
 			s.mu.Unlock()
-			notify("Ready on glow", c.Title+" is waiting for you. Click to publish it.")
+			switch {
+			case c.Posted != nil && c.Posted.Review:
+				notify("Sent to glow", c.Title+" shows up after a quick look from us.")
+			case c.Posted != nil && !c.Posted.Private:
+				notify("Published on glow", c.Title+" is up for everyone. Click to see it.")
+			default:
+				notify("Ready on glow", c.Title+" is waiting for you. Click to publish it.")
+			}
 		}
 	})
 	// A post the internet ate: say so once glow.moe answers again. The member

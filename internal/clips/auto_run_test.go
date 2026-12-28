@@ -33,6 +33,7 @@ func TestRunAuto(t *testing.T) {
 	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) }))
 	defer bucket.Close()
 	var starts []map[string]any
+	review := false
 	site := func() SiteCall {
 		return func(method string, body any, out any) (int, error) {
 			var res any
@@ -51,7 +52,8 @@ func TestRunAuto(t *testing.T) {
 					starts = append(starts, m)
 					res = map[string]any{"id": "g" + strconv.Itoa(len(starts)), "video": bucket.URL + "/v", "picture": bucket.URL + "/p"}
 				case "done":
-					res = map[string]any{"ok": true, "published": false, "link": "https://glow.moe/melocet/plays?c=g1", "expires": time.Now().Add(24 * time.Hour).Format(time.RFC3339)}
+					direct := starts[len(starts)-1]["auto"] != true // glow.moe: a Post goes up, an auto clip waits
+					res = map[string]any{"ok": true, "published": direct && !review, "review": direct && review, "link": "https://glow.moe/melocet/plays?c=g1", "expires": time.Now().Add(24 * time.Hour).Format(time.RFC3339)}
 				}
 			}
 			b, _ := json.Marshal(res)
@@ -83,5 +85,27 @@ func TestRunAuto(t *testing.T) {
 	m.runAuto()
 	if len(starts) != 1 {
 		t.Fatalf("sent again: %v", starts)
+	}
+
+	// Publish right away: it goes as the member's own Post, still counted as
+	// auto for the day, and never left as waiting. A new account's is in review.
+	m.SetSettings(Settings{Dir: dir, AutoPost: true, AutoPerDay: 3, AutoPublish: true})
+	make1("k1", "ACE as Jett", true)
+	m.autoQueue = []string{"k1"}
+	m.runAuto()
+	meta, _ = readMeta(dir, "k1")
+	if len(starts) != 2 || starts[1]["auto"] != false || meta.Posted == nil || meta.Posted.Private || meta.Posted.Review || !meta.Posted.Auto {
+		t.Fatalf("publish right away: %v %+v", starts, meta.Posted)
+	}
+	review = true
+	make1("v1", "VICTORY ROYALE", true)
+	m.autoQueue = []string{"v1"}
+	m.runAuto()
+	meta, _ = readMeta(dir, "v1")
+	if len(starts) != 3 || meta.Posted == nil || meta.Posted.Private || !meta.Posted.Review {
+		t.Fatalf("in review: %v %+v", starts, meta.Posted)
+	}
+	if len(told) != 3 {
+		t.Fatalf("notices: %d", len(told))
 	}
 }

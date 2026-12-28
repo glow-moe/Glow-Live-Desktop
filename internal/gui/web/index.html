@@ -580,8 +580,9 @@
             </section>
             <section class="ssec csec hide" data-csec="auto">
               <h2>Auto-post</h2>
-              <p>Only you see them on glow until you press Publish, and they go after 24 hours if you don't. One of each kind a day (one ace, one penta), only clips where the game filled your screen the whole time, and never your last 5 posts of the month. Doubles, triples, 3Ks, wins and achievements stay on your PC. In VALORANT the big rounds come in after the match.</p>
+              <p>Only you see them on glow until you press Publish, and they go after 24 hours if you don't. Or let them publish right away. One of each kind a day (one ace, one penta), only clips where the game filled your screen the whole time, and never your last 5 posts of the month. Doubles, triples, 3Ks, wins and achievements stay on your PC. In VALORANT the big rounds come in after the match.</p>
               <label class="srow"><span class="st"><b>Send my best plays to glow after the match</b><small>Off until you turn it on</small></span><span class="sw"><input type="checkbox" id="clips-auto" /><span></span></span></label>
+              <label class="srow" id="clips-autopub-row"><span class="st"><b>Publish them right away</b><small>Everyone sees them, with the game's sound and your mic if it's on. You can take one down any time.</small></span><span class="sw"><input type="checkbox" id="clips-autopub" /><span></span></span></label>
               <div class="srow"><span class="st"><b>A day, at most</b><small>How many it may send</small></span>
                 <select class="sel" id="clips-autoday"><option value="1">1 clip</option><option value="2">2 clips</option><option value="3">3 clips</option><option value="5">5 clips</option></select></div>
             </section>
@@ -1044,6 +1045,8 @@
         $("clips-after").value = String(c.clipsAfter || 8);
         $("clips-auto").checked = c.clipsAutoPost === true;
         $("clips-autoday").value = String(c.clipsAutoPerDay || 3);
+        $("clips-autopub").checked = c.clipsAutoPublish === true;
+        $("clips-autopub-row").classList.toggle("hide", c.clipsAutoPost !== true);
         $("clips-dir-reset").classList.toggle("hide", !c.clipsDir);
         $("clips-key").textContent = c.clipsKey || "F8";
         $("clips-maxgb").value = String(c.clipsMaxGB || 10);
@@ -1134,6 +1137,7 @@
         const c = await api("config");
         $("clips-on").checked = c.clipsOn === true;
         $("clips-auto").checked = c.clipsAutoPost === true;
+        $("clips-autopub-row").classList.toggle("hide", c.clipsAutoPost !== true);
         $("btn-clips").click(); // into Clips: ffmpeg comes down there, with its progress
       };
       $("cs-yes").onclick = () => activateClips();
@@ -1214,7 +1218,8 @@
       $("clips-hotkey").onchange = () => api("config", { clipsHotkey: $("clips-hotkey").checked }).then(() => loadClips());
       $("clips-before").onchange = () => api("config", { clipsBefore: Number($("clips-before").value) });
       $("clips-after").onchange = () => api("config", { clipsAfter: Number($("clips-after").value) });
-      $("clips-auto").onchange = () => api("config", { clipsAutoPost: $("clips-auto").checked });
+      $("clips-auto").onchange = () => { $("clips-autopub-row").classList.toggle("hide", !$("clips-auto").checked); api("config", { clipsAutoPost: $("clips-auto").checked }); };
+      $("clips-autopub").onchange = () => api("config", { clipsAutoPublish: $("clips-autopub").checked });
       $("clips-autoday").onchange = () => api("config", { clipsAutoPerDay: Number($("clips-autoday").value) });
       $("clips-dir-change").onclick = async (e) => {
         e.preventDefault();
