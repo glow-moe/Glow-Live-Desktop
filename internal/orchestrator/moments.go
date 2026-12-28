@@ -97,9 +97,9 @@ const (
 	fortniteOld = 45 * time.Second
 )
 
-// fortniteKills: each elimination of the member's own (from the match's
-// replay, some seconds late) is a clip; several in a row name it.
-func (o *Orchestrator) fortniteKills(elims []fortnite.Elim, now time.Time) {
+// fortniteKills: each elimination of the member's own (from the game's log) is
+// a clip; several in a row name it.
+func (o *Orchestrator) fortniteKills(elims []time.Time, now time.Time) {
 	if len(elims) == 0 {
 		return
 	}
@@ -107,19 +107,19 @@ func (o *Orchestrator) fortniteKills(elims []fortnite.Elim, now time.Time) {
 	fn := o.onMomentAt
 	o.mu.Unlock()
 	c := &o.fnRun
-	for _, e := range elims {
-		if c.n > 0 && e.At.Sub(c.last) <= fortniteGap {
+	for _, at := range elims {
+		if c.n > 0 && at.Sub(c.last) <= fortniteGap {
 			c.n++
 		} else {
 			c.n = 1
 		}
-		c.last = e.At
-		late := now.Sub(e.At)
+		c.last = at
+		late := now.Sub(at)
 		applog.Printf("fortnite: elimination %d in a row, read %.1fs after", c.n, late.Seconds())
 		if fn == nil || late > fortniteOld || late < -5*time.Second {
 			continue
 		}
-		fn([]string{"KILL", "DOUBLE KILL", "TRIPLE KILL", "QUADRA KILL", "PENTA KILL"}[min(c.n, 5)-1], e.At)
+		fn([]string{"KILL", "DOUBLE KILL", "TRIPLE KILL", "QUADRA KILL", "PENTA KILL"}[min(c.n, 5)-1], at)
 	}
 }
 

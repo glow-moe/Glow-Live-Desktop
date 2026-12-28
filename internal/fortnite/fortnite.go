@@ -53,6 +53,7 @@ type State struct {
 	stwAuthoritative bool
 	stwXPName        string
 	stwLevelBefore   int
+	elims            []time.Time // eliminations not taken yet (TakeElims)
 }
 
 // Member is someone in the lobby: the name Fortnite shows (a console name
@@ -131,7 +132,7 @@ func (s *State) feed(r io.Reader) {
 				continue
 			}
 		}
-		if s.stwFeed(line) {
+		if s.stwFeed(line) || s.elimFeed(line) {
 			continue
 		}
 		if strings.Contains(line, "LogFortPlayerLoadout:") && strings.Contains(line, "Local Player") && strings.Contains(line, "loadout changed") {

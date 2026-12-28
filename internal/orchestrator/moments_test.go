@@ -9,7 +9,6 @@ import (
 	"github.com/glow-moe/glow-collector/internal/cs2"
 	"github.com/glow-moe/glow-collector/internal/discord"
 	"github.com/glow-moe/glow-collector/internal/dota"
-	"github.com/glow-moe/glow-collector/internal/fortnite"
 	"github.com/glow-moe/glow-collector/internal/live"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 )
@@ -254,9 +253,9 @@ func TestFortniteKills(t *testing.T) {
 	var got []string
 	now := time.Unix(1000, 0)
 	o.OnMomentAt(func(s string, at time.Time) { got = append(got, fmt.Sprintf("%s %d", s, int(now.Sub(at).Seconds()))) })
-	at := func(ago int) fortnite.Elim { return fortnite.Elim{At: now.Add(-time.Duration(ago) * time.Second)} }
-	o.fortniteKills([]fortnite.Elim{at(300), at(40), at(20), at(12)}, now) // the first was before the app looked
-	o.fortniteKills([]fortnite.Elim{at(5)}, now)
+	at := func(ago int) time.Time { return now.Add(-time.Duration(ago) * time.Second) }
+	o.fortniteKills([]time.Time{at(300), at(40), at(20), at(12)}, now) // the first was before the app looked
+	o.fortniteKills([]time.Time{at(5)}, now)
 	if strings.Join(got, ",") != "KILL 40,KILL 20,DOUBLE KILL 12,TRIPLE KILL 5" {
 		t.Fatalf("caught %v", got)
 	}
