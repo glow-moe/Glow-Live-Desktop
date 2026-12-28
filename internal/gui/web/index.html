@@ -181,6 +181,11 @@
       .btn.csmall { width: auto; margin: 0; padding: 7px 13px; font-size: 12px; }
       .btn.cdel { background: #e8476f; }
       .btn.cdel:disabled { opacity: 0.45; }
+      .ccard .fav { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 999px; background: rgba(14, 9, 22, 0.6); color: #fff; opacity: 0; transition: opacity 0.15s; z-index: 1; }
+      .ccard:hover .fav, .ccard .fav.on { opacity: 1; }
+      .ccard .fav.on { color: #ffd166; }
+      .ccard .fav.on svg { fill: currentColor; }
+      .ccard .fav:hover { background: rgba(14, 9, 22, 0.85); }
       .ccard.picked { outline: 3px solid #ff6fb5; outline-offset: 2px; border-radius: 16px; }
       .ccard .tick { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 999px; background: rgba(14, 10, 24, 0.55); border: 2px solid #fff; }
       .ccard.picked .tick { background: #ff6fb5; }
@@ -260,6 +265,7 @@
       .cmenu button:hover { background: #fdf3fa; }
       .cmenu button.del { color: #c0607a; }
       .ctoast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); z-index: 90; padding: 10px 16px; border-radius: 999px; background: #2a1736; color: #fff; font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: 0.2s; }
+      body:has(.player) .ctoast { top: 18px; bottom: auto; }
       .ctoast.on { opacity: 1; transform: translate(-50%, 0); }
       .sel.dev { max-width: 280px; text-overflow: ellipsis; }
       .gbin { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #6a4c78; flex: 0 0 auto; }
@@ -506,7 +512,7 @@
           <div id="ctab-pc">
             <!-- What's shown (a game, clips or screenshots), and picking several to delete. -->
             <div class="chead cfilter" id="cf-row">
-              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button></div>
+              <div class="cseg" id="cf-kind"><button data-k="" class="on">All</button><button data-k="clip">Clips</button><button data-k="kill">Kills</button><button data-k="shot">Screenshots</button><button data-k="fav">Favorites</button></div>
               <select class="sel cfsel" id="cf-game"><option value="">Every game</option></select>
               <span style="margin-left:auto"></span>
               <button class="btn ghost csmall" id="cf-select">Select</button>
@@ -540,7 +546,7 @@
                 <select class="sel" id="clips-before"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
               <div class="srow"><span class="st"><b>After the play</b><small>How long it keeps going</small></span>
                 <select class="sel" id="clips-after"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option></select></div>
-              <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first)<br /><span id="clips-used"></span></small></span>
+              <div class="srow"><span class="st"><b>Keep at most</b><small>Past this, the oldest clips go (ones you never posted first). Favorites never go and don't count.<br /><span id="clips-used"></span></small></span>
                 <span class="gbin"><input class="sel" id="clips-maxgb" type="number" min="1" max="2000" step="1" inputmode="numeric" /> GB</span></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
@@ -1334,8 +1340,10 @@
 
       // One card: the picture, its length, a small badge, the title and a line.
       const CAMERA = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+      const STAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.6l6.5-.9z"/></svg>';
       // shot: a screenshot, a small camera where a clip's length goes.
-      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot }) {
+      // fav: { on, set }, the star that keeps it from ever being cleaned up.
+      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot, fav }) {
         const c = el("button", "ccard");
         const th = el("span", "thumb");
         if (img) {
@@ -1352,6 +1360,13 @@
           th.append(d);
         } else if (seconds) th.append(el("span", "dur", clock(seconds)));
         if (badge) th.append(el("span", "badge " + badge[0], badge[1]));
+        if (fav) {
+          const s = el("span", "fav" + (fav.on ? " on" : ""));
+          s.innerHTML = STAR;
+          s.title = fav.on ? "Remove from favorites" : "Add to favorites";
+          s.onclick = (e) => { e.stopPropagation(); fav.set(); };
+          th.append(s);
+        }
         if (!shot) {
           const p = el("span", "playic");
           p.innerHTML = PLAY;
@@ -1727,7 +1742,8 @@
       $("cf-game").onchange = () => { cf.game = $("cf-game").value; loadClips(true); };
       $("cf-select").onclick = () => { cf.selecting = true; cf.picked.clear(); loadClips(true); };
       $("cf-done").onclick = () => { cf.selecting = false; cf.picked.clear(); loadClips(true); };
-      $("cf-all").onclick = () => { for (const id of shownIds) cf.picked.add(id); loadClips(true); };
+      // Favorites are only picked one by one.
+      $("cf-all").onclick = () => { for (const id of shownIds) if (!lastAll.some((c) => c.id === id && c.fav)) cf.picked.add(id); loadClips(true); };
       const deleteMany = async (ids) => {
         const r = await api("clips", { action: "delete-many", ids });
         const n = (r && r.deleted) || 0;
@@ -1739,14 +1755,15 @@
       $("cf-del").onclick = async () => {
         const ids = [...cf.picked];
         const up = lastAll.filter((c) => ids.includes(c.id) && c.posted).length;
-        if (!confirm(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC? This can't be undone.` + (up ? " The ones on glow stay on glow." : ""))) return;
+        const favs = lastAll.filter((c) => ids.includes(c.id) && c.fav).length;
+        if (!confirm(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC? This can't be undone.` + (up ? " The ones on glow stay on glow." : "") + (favs ? ` ${favs === 1 ? "One of them is a favorite." : favs + " of them are favorites."}` : ""))) return;
         await deleteMany(ids);
       };
-      // Clean up: clips never posted and over a week old.
+      // Clean up: clips never posted, not a favorite and over a week old.
       $("cf-clean").onclick = async () => {
         const week = Date.now() - 7 * 864e5;
-        const old = lastAll.filter((c) => !c.posted && !c.post && c.at < week).map((c) => c.id);
-        if (!old.length) return toast("Nothing to clean up. Everything here is from this week or on glow.");
+        const old = lastAll.filter((c) => !c.posted && !c.post && !c.fav && c.at < week).map((c) => c.id);
+        if (!old.length) return toast("Nothing to clean up. Everything here is from this week, on glow or a favorite.");
         if (!confirm(`Delete ${old.length === 1 ? "1 clip" : old.length + " clips and screenshots"} you never posted that are over a week old? This can't be undone.`)) return;
         await deleteMany(old);
       };
@@ -1794,20 +1811,22 @@
         $("cnt-pc").textContent = all.length || "";
         fillGames(all);
         renderClipGames(st, all);
-        const clips = all.filter((c) => (!cf.kind || cf.kind === (c.kind === "shot" ? "shot" : c.kill ? "kill" : "clip")) && (!cf.game || c.game === cf.game));
+        const clips = all.filter((c) => (!cf.kind || (cf.kind === "fav" && c.fav) || cf.kind === (c.kind === "shot" ? "shot" : c.kill ? "kill" : "clip")) && (!cf.game || c.game === cf.game));
         // Picked ones that are gone (deleted, pruned) drop out.
         for (const id of [...cf.picked]) if (!all.some((c) => c.id === id)) cf.picked.delete(id);
         showPicked();
         // How full the folder is, next to its limit.
-        const used = clips.reduce((n, c) => n + (c.bytes || 0), 0);
-        const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(used ? 1 : 0, Math.round(n / 1e6)) + " MB");
-        $("clips-used").textContent = `Using ${gb(used)} of ${$("clips-maxgb").value} GB now`;
+        const size = (list) => list.reduce((n, c) => n + (c.bytes || 0), 0);
+        const used = size(all.filter((c) => !c.fav));
+        const favUsed = size(all.filter((c) => c.fav));
+        const gb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(n ? 1 : 0, Math.round(n / 1e6)) + " MB");
+        $("clips-used").textContent = `Using ${gb(used)} of ${$("clips-maxgb").value} GB now` + (favUsed ? `, and ${gb(favUsed)} in favorites` : "");
         renderGlow(r.glow, clips, force);
-        const key = JSON.stringify([cf.kind, cf.game, cf.selecting, [...cf.picked], q && [q.used, q.paused], clips.map((c) => [c.id, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
+        const key = JSON.stringify([cf.kind, cf.game, cf.selecting, [...cf.picked], q && [q.used, q.paused], clips.map((c) => [c.id, c.fav, c.posted && [c.posted.id, c.posted.private], c.post && [c.post.stage, c.post.pct, c.post.err]])]);
         if (!force && key === lastClips) return;
         lastClips = key;
         $("clips-empty").classList.toggle("hide", clips.length > 0);
-        $("clips-empty").textContent = all.length ? "Nothing here with these filters." : "No clips yet. Your next big play lands here.";
+        $("clips-empty").textContent = all.length ? (cf.kind === "fav" && !all.some((c) => c.fav) ? "No favorites yet. Press the star on a clip and it never gets cleaned up." : "Nothing here with these filters.") : "No clips yet. Your next big play lands here.";
         $("cf-row").classList.toggle("hide", !all.length || cf.selecting);
         $("cf-bar").classList.toggle("hide", !cf.selecting);
         shownIds = clips.map((c) => c.id);
@@ -1824,7 +1843,7 @@
             err = p.err || "Posting didn't work.";
           }
           if (c.posted) badge = c.posted.review ? ["wait", "In review"] : c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
-          const el2 = card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => (cf.selecting ? pick(c.id) : openLocal(c)), menu: () => localMenu(c), shot: c.kind === "shot" });
+          const el2 = card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => (cf.selecting ? pick(c.id) : openLocal(c)), menu: () => localMenu(c), shot: c.kind === "shot", fav: cf.selecting ? null : { on: c.fav, set: async () => { await setFav(c); loadClips(true); } } });
           if (cf.selecting) {
             el2.querySelector(".thumb").append(document.createElement("span"));
             el2.querySelector(".thumb").lastChild.className = "tick";
@@ -1841,10 +1860,18 @@
         toast(r && r.ok ? "Copied. Paste it in Discord (Ctrl+V)." : (r && r.err) || "Couldn't copy it.");
         return true;
       };
+      // A favorite is never cleaned up on its own (clips.go prune).
+      async function setFav(c) {
+        const r = await api("clips", { action: c.fav ? "unfav" : "fav", id: c.id });
+        if (!r || !r.ok) return toast("That didn't work, try again.");
+        c.fav = !c.fav;
+        toast(c.fav ? "Added to favorites. It never gets cleaned up." : "Removed from favorites.");
+      }
+      const favLabel = (c) => (c.fav ? "Remove favorite" : "Favorite");
       function localMenu(c) {
         const id = c.id;
         const copyVideo = (i) => copyVideoClip(i, c.kind === "shot");
-        const m = [["Play", async () => openLocal(c)]];
+        const m = [["Play", async () => openLocal(c)], [favLabel(c), () => setFav(c)]];
         if (c.posted && !c.posted.private) m.push(["Copy share link", async () => { toast((await copyText(c.posted.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }]);
         m.push([c.kind === "shot" ? "Copy picture" : "Copy video", copyVideo(id)], ["Show in Explorer", act("reveal", id)]);
         if (!c.posted && lastQuota && !lastQuota.paused && !(c.post && c.post.stage !== "error"))
@@ -1876,6 +1903,7 @@
           if (lastQuota && !lastQuota.paused) acts.push([c.post ? "Try posting again" : "Post to glow", async () => { postOptions(c); return true; }, "main"]);
           acts.push([copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)], ["Delete", act("delete", id), "del", "Sure? Delete"]);
         }
+        acts.splice(1, 0, [favLabel(c), async (b) => { await setFav(c); b.textContent = favLabel(c); return true; }]);
         const status = c.posted ? (c.posted.private ? "Waiting on glow · only you see it · " + left(c.posted.expires) : "On glow · " + left(c.posted.expires)) : "";
         openPlayer({ src, img, title: c.title, line: [line, status].filter(Boolean).join("  ·  "), acts });
       }

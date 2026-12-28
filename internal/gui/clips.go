@@ -208,6 +208,8 @@ func (s *Server) hClips(w http.ResponseWriter, r *http.Request) {
 			}
 		case "save":
 			ok = s.clips.SaveNow()
+		case "fav", "unfav":
+			ok = s.clips.SetFav(body.ID, body.Action == "fav")
 		case "delete":
 			ok = s.clips.Delete(body.ID)
 		case "delete-many":

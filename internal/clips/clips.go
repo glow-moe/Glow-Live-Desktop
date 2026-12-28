@@ -151,6 +151,7 @@ type Clip struct {
 	Bytes   int64   `json:"bytes"`
 	Auto    bool    `json:"auto"`           // caught by the app, not the clip key
 	Kill    bool    `json:"kill,omitempty"` // a single kill (smallKill)
+	Fav     bool    `json:"fav,omitempty"`  // a favorite: never removed on its own
 	// Posted: it's up on glow.moe (until Expires). Post: a post running, or
 	// why the last one failed.
 	Posted *Posted    `json:"posted,omitempty"`
@@ -886,6 +887,22 @@ func (m *Manager) Delete(id string) bool {
 	return true
 }
 
+// SetFav makes a clip or a screenshot a favorite, or not any more.
+func (m *Manager) SetFav(id string, on bool) bool {
+	if !validID(id) {
+		return false
+	}
+	dir := m.LibraryDir()
+	metaMu.Lock()
+	defer metaMu.Unlock()
+	meta, ok := readMeta(dir, id)
+	if !ok {
+		return false
+	}
+	meta.Fav = on
+	return saveMeta(dir, id, meta) == nil
+}
+
 func validID(id string) bool {
 	return id != "" && !strings.ContainsAny(id, `/\:*?"<>|`) && !strings.Contains(id, "..")
 }
@@ -1007,6 +1024,8 @@ type clipMeta struct {
 	// Clean: the game was in front, filling the screen, the whole time
 	// (auto-post sends only these).
 	Clean bool `json:"clean,omitempty"`
+	// Fav: the member's favorite. Nothing but the member removes it (prune).
+	Fav bool `json:"fav,omitempty"`
 }
 
 func writeClip(ring, dir string, p pendingSave) (Clip, error) {
@@ -1212,7 +1231,7 @@ func list(dir string) []Clip {
 		if posted != nil && posted.Expires <= time.Now().UnixMilli() {
 			posted = nil // its 30 days on glow.moe are over
 		}
-		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Kill: meta.Auto && smallKill(meta.Title), Posted: posted})
+		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Kill: meta.Auto && smallKill(meta.Title), Fav: meta.Fav, Posted: posted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out
@@ -1220,14 +1239,20 @@ func list(dir string) []Clip {
 
 // prune drops clips past keepClips or maxBytes (keepBytes when 0): the
 // oldest ones never posted first, then the oldest posted. Only clips this
-// app made (they have the .json beside them) are ever removed.
+// app made (they have the .json beside them) are ever removed. Favorites are
+// never removed and don't count toward either limit: a folder full of them
+// would otherwise push every new clip out.
 func prune(dir string, maxBytes int64) {
 	if maxBytes <= 0 {
 		maxBytes = keepBytes
 	}
-	all := list(dir) // newest first
+	var all []Clip // newest first
 	var total int64
-	for _, c := range all {
+	for _, c := range list(dir) {
+		if c.Fav {
+			continue
+		}
+		all = append(all, c)
 		total += c.Bytes
 	}
 	gone := map[string]bool{}

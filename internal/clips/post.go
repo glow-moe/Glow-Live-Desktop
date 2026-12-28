@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
@@ -763,7 +764,22 @@ func readMeta(dir, id string) (clipMeta, bool) {
 	return meta, true
 }
 
+// metaMu: one write of a sidecar at a time.
+var metaMu sync.Mutex
+
+// writeMeta keeps a clip's sidecar. Whether it's a favorite is taken from
+// what's on disk: a post reads the sidecar, then takes minutes to finish, and
+// the member may have pressed the star meanwhile (SetFav).
 func writeMeta(dir, id string, meta clipMeta) error {
+	metaMu.Lock()
+	defer metaMu.Unlock()
+	if now, ok := readMeta(dir, id); ok {
+		meta.Fav = now.Fav
+	}
+	return saveMeta(dir, id, meta)
+}
+
+func saveMeta(dir, id string, meta clipMeta) error {
 	b, _ := json.MarshalIndent(meta, "", "  ")
 	if err := ensureSideDir(dir); err != nil {
 		return err
