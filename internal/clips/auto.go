@@ -3,7 +3,7 @@ package clips
 // Auto-post: the app picks the best of the big plays it clipped and sends
 // them to glow.moe on its own, after the match, where only the member sees
 // them until they press Publish (24 hours, then glow.moe drops them). With
-// AutoPublish (off by default) they go up like the member's own Post instead:
+// AutoPublish (on by default) they go up like the member's own Post instead:
 // glow.moe's checks and a new account's review apply the same.
 //
 // What goes:

@@ -77,7 +77,8 @@ type Config struct {
 	ClipsAutoPost   bool `json:"clipsAutoPost"`
 	ClipsAutoPerDay int  `json:"clipsAutoPerDay"`
 	// ClipsAutoPublish: they go up for everyone at once instead of waiting.
-	// Off until the member turns it on.
+	// On, unless the member said yes to Clips while the card still promised
+	// "only you see them until you press Publish" (Load).
 	ClipsAutoPublish bool `json:"clipsAutoPublish"`
 	// The clip key ("F8", "F5", "Alt+F8"...) and how many seconds it saves.
 	ClipsKey    string `json:"clipsKey,omitempty"`
@@ -161,7 +162,8 @@ func Default() Config {
 		ClipsAudio:         true,
 		ClipsHotkey:        true,
 		ClipsAutoPerDay:    3,
-		ClipsAutoPost:      true, // it waits on glow for Publish, seen by no one else
+		ClipsAutoPost:      true, // said on the first-run Clips card, with its switch
+		ClipsAutoPublish:   true, // the same (Sam 12-28)
 		ClipsOn:            true, // the buffer runs only while a game is open; clips stay on the PC
 		ClipsKey:           "F8",
 		ClipsKeySec:        15,
@@ -219,6 +221,13 @@ func Load() (Config, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return Default(), err
+	}
+	// Yes given to the older card (test builds before DEV22): what it said holds.
+	var had struct {
+		AutoPublish *bool `json:"clipsAutoPublish"`
+	}
+	if _ = json.Unmarshal(b, &had); had.AutoPublish == nil && c.ClipsConsent {
+		c.ClipsAutoPublish = false
 	}
 	c.Normalize()
 	return c, nil
