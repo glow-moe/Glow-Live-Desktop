@@ -205,6 +205,8 @@
       .cmatch .cmt span { font-size: 12px; opacity: 0.75; }
       .ccard.folder .thumb { box-shadow: 0 -5px 0 -1px rgba(233, 164, 214, 0.55), 0 10px 24px -16px rgba(42, 23, 54, 0.6); margin-top: 5px; }
       .ccard .dur { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: rgba(14, 9, 22, 0.7); }
+      .ccard .from { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: rgba(14, 9, 22, 0.78); }
+      .ccard .thumb .from img { position: static; width: 11px; height: 11px; object-fit: contain; }
       .ccard .badge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
       .ccard .badge.up { background: #e6f7ee; color: #1f8a55; }
       .ccard .badge.wait { background: #fff1d6; color: #9a6a00; }
@@ -216,8 +218,8 @@
       .ccard .cm { font-size: 12px; color: #9a7fa8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .ccard .cm.err { color: #c0607a; white-space: normal; }
       .player { position: fixed; inset: 0; z-index: 60; background: rgba(14, 9, 22, 0.9); display: flex; align-items: flex-start; justify-content: center; padding: 62px 24px 24px; }
-      .pinner { --rest: 150px; position: relative; margin: auto; width: min(100% - 128px, max(640px, (100vh - var(--rest)) * 16 / 9)); display: flex; flex-direction: column; gap: 14px; }
-      .pinner .gv { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - var(--rest)); border-radius: 16px; overflow: hidden; background: #000; outline: none; }
+      .pinner { --rest: 150px; position: relative; margin: auto; width: min(100% - 128px, max(640px, (100vh - var(--rest)) * var(--shape, 1.7778))); display: flex; flex-direction: column; gap: 14px; }
+      .pinner .gv { position: relative; width: 100%; aspect-ratio: var(--shape, 1.7778); max-height: calc(100vh - var(--rest)); border-radius: 16px; overflow: hidden; background: #000; outline: none; }
       .gv video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
       .gv:fullscreen { border-radius: 0; max-height: none; }
       .gv.idle { cursor: none; }
@@ -360,7 +362,7 @@
       .hookrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 4px 10px; }
       .hookrow .hookin { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       .hookrow .btn { flex: none; width: auto; min-width: 0; padding: 8px 16px; }
-      .pinner img.pimg { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - var(--rest)); object-fit: contain; border-radius: 16px; background: #000; display: block; }
+      .pinner img.pimg { width: 100%; aspect-ratio: var(--shape, 1.7778); max-height: calc(100vh - var(--rest)); object-fit: contain; border-radius: 16px; background: #000; display: block; }
       .ccard .thumb .dur.shot { display: inline-flex; align-items: center; gap: 4px; }
       .wtext code { font-family: ui-monospace, Consolas, monospace; background: #f6e4f7; padding: 1px 5px; border-radius: 5px; }
       @media (max-width: 760px) { .wgrid { grid-template-columns: 1fr; } }
@@ -1141,7 +1143,7 @@
           const st2 = document.createElement("span");
           st2.className = "st";
           const b = document.createElement("b");
-          b.textContent = gameNames[g] || g;
+          b.textContent = onName(g, (all.find((c) => c.game === g) || {}).on);
           st2.append(b);
           if (g === st.clipGame) st2.append(Object.assign(document.createElement("small"), { textContent: "Open now" }));
           const sw = document.createElement("span");
@@ -1450,7 +1452,8 @@
       const STAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.6l6.5-.9z"/></svg>';
       // shot: a screenshot, a small camera where a clip's length goes.
       // fav: { on, set }, the star that keeps it from ever being cleaned up.
-      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot, fav, count }) {
+      // on: "roblox", said on the picture: its games can be named like real ones.
+      function card({ img, seconds, badge, title, line, bar, err, onOpen, menu, shot, fav, count, on }) {
         const c = el("button", count ? "ccard folder" : "ccard");
         const th = el("span", "thumb");
         if (img) {
@@ -1459,6 +1462,13 @@
           i.src = img;
           i.onerror = () => i.remove();
           th.append(i);
+        }
+        if (on) {
+          const o = el("span", "from"), i = el("img");
+          i.alt = "";
+          i.src = "games/" + on + ".svg";
+          o.append(i, gameNames[on] || on);
+          th.append(o);
         }
         if (shot) {
           const d = el("span", "dur shot");
@@ -1613,7 +1623,7 @@
           big.style.width = big.style.height = "56px";
           paint();
         };
-        v.onloadedmetadata = paint;
+        v.onloadedmetadata = () => { shapeTo(v, v.videoWidth, v.videoHeight); paint(); };
         v.onprogress = paint;
         v.ontimeupdate = () => { if (!dragging && v.paused) paint(); };
         v.onvolumechange = () => label(snd, v.muted ? "Turn the sound on" : "Mute", v.muted ? GV_ICONS.mute : GV_ICONS.sound);
@@ -1662,6 +1672,13 @@
         return box;
       }
 
+      // The player takes the clip's own shape, so a game that wasn't exactly
+      // 16:9 (a maximized window) gets no black stripes. Same as the site's
+      // clipShape: a tall one stays in 16:9.
+      function shapeTo(n, w, h) {
+        const shape = h ? w / h : 0, inner = n.closest(".pinner");
+        if (inner && shape >= 1.5 && shape <= 2.7) inner.style.setProperty("--shape", shape);
+      }
       // The player: the video, and under it what you can do with this clip.
       function closePlayer() {
         const p = document.querySelector(".player");
@@ -1684,6 +1701,7 @@
         let v;
         if (img) {
           v = el("img", "pimg");
+          v.onload = () => shapeTo(v, v.naturalWidth, v.naturalHeight);
           v.src = img;
           v.alt = "";
         } else {
@@ -1845,6 +1863,7 @@
       const cf = { kind: "match", game: "", match: "", selecting: false, picked: new Set() };
       let shownIds = [];
       let lastAll = [];
+      const onName = (game, on) => { const n = gameNames[game] || game || ""; return on && n && game !== on ? `${n} (${gameNames[on]})` : n; };
       function fillGames(all) {
         lastAll = all;
         const games = [...new Set(all.map((c) => c.game).filter(Boolean))].sort((a, b) => (gameNames[a] || a).localeCompare(gameNames[b] || b));
@@ -1854,7 +1873,7 @@
         sel.dataset.games = want;
         sel.textContent = "";
         sel.append(Object.assign(document.createElement("option"), { value: "", textContent: "Every game" }));
-        for (const g of games) sel.append(Object.assign(document.createElement("option"), { value: g, textContent: gameNames[g] || g }));
+        for (const g of games) sel.append(Object.assign(document.createElement("option"), { value: g, textContent: onName(g, (all.find((c) => c.game === g) || {}).on) }));
         if (!games.includes(cf.game)) cf.game = "";
         sel.value = cf.game;
       }
@@ -2012,7 +2031,7 @@
         $("cf-select").classList.toggle("hide", folders);
         $("cm-bar").classList.toggle("hide", !open);
         if (open) {
-          $("cm-title").textContent = matchName(open);
+          $("cm-title").textContent = matchName(open) + ((byId.get(open.clips[0]) || {}).on === "roblox" && open.game !== "roblox" ? " (Roblox)" : "");
           $("cm-line").textContent = matchLine(open, new Date(open.start).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }));
           $("cm-del").onclick = () => deleteMatch(open);
         }
@@ -2028,7 +2047,7 @@
           for (const m of matches) {
             under(m.start);
             const show = () => { cf.match = m.id; cf.matchClip = m.clips[0]; loadClips(true); $("ctab-pc").parentElement.scrollTop = 0; };
-            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, when(m.start)), onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
+            list.append(card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(m.cover), count: clipCount(m.clips.length), title: matchName(m), line: matchLine(m, when(m.start)), on: (byId.get(m.clips[0]) || {}).on, onOpen: show, menu: () => [["Open", async () => show()], ["Delete match", () => deleteMatch(m), "del"]] }));
           }
         for (const c of clips) {
           if (!open) under(c.at);
@@ -2042,7 +2061,7 @@
             err = p.err || "Posting didn't work.";
           }
           if (c.posted) badge = c.posted.review ? ["wait", "In review"] : c.posted.private ? ["wait", "Waiting"] : ["up", "On glow"];
-          const el2 = card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, onOpen: () => (cf.selecting ? pick(c.id) : openLocal(c)), menu: () => localMenu(c), shot: c.kind === "shot", fav: cf.selecting ? null : { on: c.fav, set: async () => { await setFav(c); loadClips(true); } } });
+          const el2 = card({ img: "/api/clip-file?ext=jpg&id=" + encodeURIComponent(c.id), seconds: c.seconds, badge, title: c.title, line, bar, err, on: c.on, onOpen: () => (cf.selecting ? pick(c.id) : openLocal(c)), menu: () => localMenu(c), shot: c.kind === "shot", fav: cf.selecting ? null : { on: c.fav, set: async () => { await setFav(c); loadClips(true); } } });
           if (cf.selecting) {
             el2.querySelector(".thumb").append(document.createElement("span"));
             el2.querySelector(".thumb").lastChild.className = "tick";
@@ -2089,7 +2108,7 @@
         const img = shot ? "/api/clip-file?ext=jpg&id=" + encodeURIComponent(id) : "";
         const copyVideo = (i) => copyVideoClip(i, shot);
         const copyLabel = shot ? "Copy picture" : "Copy video";
-        const line = [gameNames[c.game] || c.game || "", new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), shot ? "" : Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
+        const line = [onName(c.game, c.on), new Date(c.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), shot ? "" : Math.round(c.seconds) + "s", mb(c.bytes)].filter(Boolean).join(" · ");
         const busy = c.post && c.post.stage !== "error";
         let acts;
         if (busy) acts = [[copyLabel, copyVideo(id)], ["Show in folder", act("reveal", id)]];

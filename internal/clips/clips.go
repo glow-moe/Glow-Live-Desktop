@@ -167,7 +167,8 @@ type Clip struct {
 	Kind    string  `json:"kind,omitempty"` // "shot": a screenshot (.jpg alone)
 	Title   string  `json:"title"`
 	Game    string  `json:"game"`
-	At      int64   `json:"at"` // when the moment happened, unix ms
+	On      string  `json:"on,omitempty"` // "roblox": a game inside Roblox (onRoblox)
+	At      int64   `json:"at"`           // when the moment happened, unix ms
 	Seconds float64 `json:"seconds"`
 	Bytes   int64   `json:"bytes"`
 	Auto    bool    `json:"auto"`           // caught by the app, not the clip key
@@ -1344,6 +1345,22 @@ func fileGame(p pendingSave) string {
 	return g
 }
 
+// onRoblox: the clip is of a game inside Roblox, which its file name says
+// (fileGame). Those have any name, a real game's too ("League of Legends:
+// Wreck the Nexus"), so wherever the game shows, Roblox does.
+func onRoblox(id string) bool {
+	return strings.Contains(id, "_Roblox_20") || strings.HasPrefix(id, "Roblox_20")
+}
+
+// postedGame is the game's name for glow.
+func postedGame(id, game string) string {
+	name := GameName(game)
+	if onRoblox(id) && name != "Roblox" {
+		name += " (Roblox)"
+	}
+	return name
+}
+
 // underscored: "Baldur's Gate 3" -> "Baldurs_Gate_3", for a file name.
 func underscored(s string) string {
 	var b strings.Builder
@@ -1430,7 +1447,11 @@ func list(dir string) []Clip {
 		if posted != nil && posted.Expires <= time.Now().UnixMilli() {
 			posted = nil // its 30 days on glow.moe are over
 		}
-		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Kill: meta.Auto && smallKill(meta.Title), Fav: meta.Fav, Posted: posted})
+		on := ""
+		if onRoblox(id) {
+			on = "roblox"
+		}
+		out = append(out, Clip{ID: id, Kind: meta.Kind, Title: meta.Title, Game: meta.Game, On: on, At: meta.At, Seconds: meta.Seconds, Bytes: st.Size(), Auto: meta.Auto, Kill: meta.Auto && smallKill(meta.Title), Fav: meta.Fav, Posted: posted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
 	return out

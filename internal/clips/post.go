@@ -444,7 +444,7 @@ func postClip(dir, id string, meta clipMeta, call SiteCall, auto bool, cut Cut, 
 		Quota   *Quota `json:"quota"`
 	}
 	status, err := call(http.MethodPost, map[string]any{
-		"action": "start", "game": GameName(meta.Game), "title": cut.titleFor(meta),
+		"action": "start", "game": postedGame(id, meta.Game), "title": cut.titleFor(meta),
 		"seconds": int(seconds + 0.5), "video": vs, "picture": ps, "auto": auto,
 	}, &start)
 	if err != nil {

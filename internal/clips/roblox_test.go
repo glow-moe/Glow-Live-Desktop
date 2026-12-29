@@ -55,3 +55,17 @@ func TestRobloxClipName(t *testing.T) {
 		t.Error("a badge would auto-post")
 	}
 }
+
+func TestOnRoblox(t *testing.T) {
+	for id, want := range map[string]string{
+		"League_of_Legends_Wreck_the_Nexus_Roblox_2026-12-29_20-55-29_BADGE_Winner": "League of Legends: Wreck the Nexus (Roblox)",
+		"League_2026-12-29_20-55-29_PENTAKILL":                                      "League of Legends: Wreck the Nexus",
+	} {
+		if got := postedGame(id, "League of Legends: Wreck the Nexus"); got != want {
+			t.Errorf("%s: %q", id, got)
+		}
+	}
+	if got := postedGame("Roblox_2026-12-29_20-55-29", "roblox"); got != "Roblox" {
+		t.Errorf("no game name: %q", got)
+	}
+}

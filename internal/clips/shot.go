@@ -213,7 +213,7 @@ func postShot(dir, id string, meta clipMeta, call SiteCall, cut Cut, name string
 		Error   string `json:"error"`
 		Quota   *Quota `json:"quota"`
 	}
-	status, err := call(http.MethodPost, map[string]any{"action": "start", "kind": "shot", "game": GameName(meta.Game), "title": cut.titleFor(meta), "picture": ps}, &start)
+	status, err := call(http.MethodPost, map[string]any{"action": "start", "kind": "shot", "game": postedGame(id, meta.Game), "title": cut.titleFor(meta), "picture": ps}, &start)
 	if err != nil {
 		return Posted{}, offlineErr{"glow.moe can't be reached right now"}
 	}
