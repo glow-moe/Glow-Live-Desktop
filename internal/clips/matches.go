@@ -129,7 +129,7 @@ func (m *Manager) FollowMatch(info MatchInfo) {
 	now := time.Now()
 	m.mu.Lock()
 	dir, game := m.libraryDirLocked(), m.clipNameLocked()
-	live := m.live && m.set.On && m.allowed
+	live := m.live && m.set.On && m.openLocked()
 	var save []Match
 	end := func() {
 		m.cur.m.End = now.UnixMilli()

@@ -100,6 +100,12 @@ type liveSettings struct {
 	ClipsReactions bool `json:"clipsReactions"`
 	ClipsWebhook   bool `json:"clipsWebhook"`
 	ClipsShots     bool `json:"clipsShots"`
+	// ClipsPause: glow.moe stopped recording for everyone for now (something
+	// about clips broke), with its line for the Clips window.
+	ClipsPause struct {
+		Recording bool   `json:"recording"`
+		Note      string `json:"note"`
+	} `json:"clipsPause"`
 }
 
 // lcuRead is one raw client read: send it under Key, re-read every Every
@@ -2123,6 +2129,14 @@ func (o *Orchestrator) ClipsAllowed() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.cfg.Token != "" && o.settings.Clips
+}
+
+// ClipsPaused: glow.moe stopped recording for everyone for now, and its line
+// about it ("" for the app's own words).
+func (o *Orchestrator) ClipsPaused() (bool, string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.settings.ClipsPause.Recording, o.settings.ClipsPause.Note
 }
 
 // ClipsParts is which parts of clips glow.moe opened: GG and counts, the

@@ -1951,7 +1951,10 @@
         $("clips-dot").className = "rec" + (st.recording ? " on" : "");
         let main = "Off", sub = "Turn it on in Settings and your next game is kept.";
         const fg = st.ffget || {};
-        if (st.on && !st.ffmpeg && fg.busy) {
+        if (st.paused) {
+          main = "Under maintenance";
+          sub = st.pauseNote || "Recording is off for now while we fix something. Your clips are still here.";
+        } else if (st.on && !st.ffmpeg && fg.busy) {
           main = "Getting ready…";
           sub = `Getting ffmpeg, the free video tool clips are made with · ${fg.pct || 0}%`;
         } else if (st.on && !st.ffmpeg) {
@@ -1979,22 +1982,22 @@
           main = "Ready";
           sub = "It starts with your next game.";
         }
-        if (st.on && st.err && st.ffmpeg) sub = st.err;
+        if (st.on && st.err && st.ffmpeg && !st.paused) sub = st.err;
         $("clips-main").textContent = main;
         $("clips-sub").textContent = sub;
         const wide = $("clips-screen");
-        wide.classList.toggle("hide", !(st.on && st.clipGame && (st.unable || st.screen)));
+        wide.classList.toggle("hide", !(st.on && !st.paused && st.clipGame && (st.unable || st.screen)));
         wide.textContent = st.screen ? "Record only the game" : "Record my whole screen";
         wide.onclick = async () => {
           await api("config", { clipsScreenGame: { game: st.clipGame, on: !st.screen } });
           loadClips(true);
         };
-        $("clips-ffretry").classList.toggle("hide", !(st.on && !st.ffmpeg && !fg.busy && fg.err));
+        $("clips-ffretry").classList.toggle("hide", !(st.on && !st.paused && !st.ffmpeg && !fg.busy && fg.err));
         $("clips-save").classList.toggle("hide", !st.recording);
         if (st.dir) $("clips-dir").textContent = st.dir;
         const q = (lastQuota = r.quota || null);
         $("clips-quota").classList.toggle("hide", !q);
-        if (q) $("clips-quota").textContent = q.paused ? "Posting is paused for a bit." : `${q.used} of ${q.limit} posts this month`;
+        if (q) $("clips-quota").textContent = q.paused ? (st.paused ? "Posting is paused too." : q.note || "Posting is paused for a bit.") : `${q.used} of ${q.limit} posts this month`;
         const all = r.clips || [];
         $("cnt-pc").textContent = all.length || "";
         fillGames(all);
@@ -2137,7 +2140,7 @@
       function renderGlow(g, local, force) {
         const qd = g && g.quota;
         const pins = g && g.pins;
-        $("glow-quota").textContent = !g ? "Loading…" : qd.paused ? "Posting clips is paused for a bit." : `${qd.used} of ${qd.limit} posts this month · each one stays up 30 days` + (pins ? ` · ${pins.used} of ${pins.limit} pinned to your profile` : "");
+        $("glow-quota").textContent = !g ? "Loading…" : qd.paused ? qd.note || "Posting clips is paused for a bit." : `${qd.used} of ${qd.limit} posts this month · each one stays up 30 days` + (pins ? ` · ${pins.used} of ${pins.limit} pinned to your profile` : "");
         $("glow-plays").classList.toggle("hide", !(g && g.plays));
         const list = (g && g.clips) || [];
         $("cnt-glow").textContent = list.length || "";

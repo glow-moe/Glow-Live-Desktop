@@ -40,6 +40,7 @@ func (s *Server) wireClips() {
 	s.orch.OnStatus(func(st orchestrator.Status) {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)
+		s.clips.Pause(s.orch.ClipsPaused())
 		s.clips.SetTarget(st.Target)
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
 		s.clips.FollowMatch(s.orch.Match())

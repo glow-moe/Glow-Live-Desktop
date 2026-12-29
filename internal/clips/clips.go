@@ -209,6 +209,9 @@ type State struct {
 	ClipGame string `json:"clipGame"`
 	Off      bool   `json:"off"`
 	DiskLow  bool   `json:"diskLow"`
+	// glow.moe paused recording for everyone, and its line about it.
+	Paused    bool   `json:"paused"`
+	PauseNote string `json:"pauseNote"`
 	// Unable: this game's window can't be recorded, so nothing is. Screen: the
 	// member lets this game's whole screen be recorded (window.go).
 	Unable bool `json:"unable"`
@@ -245,6 +248,8 @@ type pendingSave struct {
 type Manager struct {
 	mu                   sync.Mutex
 	allowed              bool
+	paused               bool   // glow.moe stopped recording for everyone (Pause)
+	pauseNote            string // its line about it
 	set                  Settings
 	game                 string
 	live                 bool
@@ -321,6 +326,23 @@ func (m *Manager) AllowShots(on bool) {
 		m.apply()
 	}
 }
+
+// Pause is glow.moe stopping the recorder for everyone for now (clips under
+// maintenance), with its line about it. Nothing records and the keys go back
+// to the game; the saved clips stay.
+func (m *Manager) Pause(on bool, note string) {
+	m.mu.Lock()
+	same := m.paused == on
+	m.paused, m.pauseNote = on, strings.TrimSpace(note)
+	m.mu.Unlock()
+	if !same {
+		applog.Printf("clips: paused by glow.moe: %v", on)
+		m.apply()
+	}
+}
+
+// openLocked: clips are open to this account and not paused.
+func (m *Manager) openLocked() bool { return m.allowed && !m.paused }
 
 // Allow is glow.moe's switch for this account (owner only while it's new).
 func (m *Manager) Allow(on bool) {
@@ -714,7 +736,7 @@ func (m *Manager) finish(rec recorder) {
 func (m *Manager) apply() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	want := m.allowed && m.set.On && Supported()
+	want := m.openLocked() && m.set.On && Supported()
 	m.applyHotkeyLocked(want && m.set.Hotkey)
 	m.applyShotKeyLocked(want && m.set.Shots && m.shotsOpen)
 	if !want {
@@ -855,7 +877,7 @@ func (m *Manager) startLocked() {
 			return
 		}
 		// The game ended, or clips went off, while it was starting.
-		if !m.allowed || !m.set.On || !m.live {
+		if !m.openLocked() || !m.set.On || !m.live {
 			m.mu.Unlock()
 			rec.stop()
 			return
@@ -978,7 +1000,7 @@ func (m *Manager) State() State {
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
 		Saving: m.saving > 0 || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
 		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After, FFGet: m.ffget,
-		DiskLow: m.diskLow,
+		DiskLow: m.diskLow, Paused: m.paused, PauseNote: m.pauseNote,
 	}
 	if Recordable(m.game) {
 		s.ClipGame, s.Off = m.clipGameLocked(), m.offLocked()

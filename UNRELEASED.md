@@ -24,3 +24,4 @@ and gets cleared.
 - Clips: turning them on asks for a yes to the clip rules (no NSFW, no real-life gore, no hate or harassment, only your own clips). Anyone with Clips on already is asked once.
 - Clips: every kill in League, CS2, VALORANT, Dota 2 and Fortnite is saved too (Clips > Recording > Every kill too). They stay on the PC until you post them, save without a sound, have their own Kills filter and go first when the folder is full.
 - Updates: the app installs an update only when it's signed by Glow.
+- Clips: when glow.moe pauses clips to fix something, the Clips window says so. Nothing records or posts until it's back, and your saved clips stay.

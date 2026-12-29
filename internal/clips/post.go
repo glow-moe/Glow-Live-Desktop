@@ -70,6 +70,7 @@ type Quota struct {
 	Limit      int    `json:"limit"`
 	NextFree   string `json:"nextFree"`
 	Paused     bool   `json:"paused"`
+	Note       string `json:"note"` // what glow.moe says about the pause
 	MaxVideo   int64  `json:"maxVideo"`
 	MaxSeconds int    `json:"maxSeconds"`
 	AutoToday  int    `json:"autoToday"`
@@ -506,6 +507,9 @@ func startError(status int, code string, q *Quota) string {
 		}
 		return "You've posted all your clips for this month."
 	case "paused":
+		if q != nil && q.Note != "" {
+			return q.Note
+		}
 		return "Posting clips is paused for a bit. Try again later."
 	case "auto-limit":
 		return "Auto-post sent all it may today."
