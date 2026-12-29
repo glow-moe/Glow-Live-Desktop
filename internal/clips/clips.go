@@ -32,7 +32,7 @@ import (
 
 const (
 	segSeconds = 2  // length of one buffer piece
-	segWrap    = 40 // pieces kept, so the buffer holds 80 seconds
+	segWrap    = 60 // pieces kept: two minutes, a whole clip and the wait for a penta (chain.go)
 	maxClipSec = 60 // a run of moments merges into one clip up to this long
 	keepClips  = 200
 	keepBytes  = 10 << 30 // 10 GB of clips before the oldest go, unless set
@@ -242,6 +242,8 @@ type pendingSave struct {
 	clean  bool      // the game was in front for all of it (auto.go)
 	small  bool      // only single kills so far (smallKill)
 	hold   time.Time // wait at least this long, for plays told about together
+	chain  time.Time // the next kill in a row can still come until here (chain.go)
+	apart  bool      // let go of while it waited, counted in saving already
 }
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
@@ -607,6 +609,20 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 	if small && !m.set.Kills {
 		return false
 	}
+	after := time.Duration(m.set.After) * time.Second
+	if !auto {
+		after = 2 * time.Second
+	}
+	win := auto && isWin(title)
+	if win && after > winAfter {
+		after = winAfter // the game's end screen comes, then the game goes
+	}
+	if p := m.pending; p != nil && m.apartLocked(p, title, auto, now, after) {
+		p.apart = true
+		m.saving++
+		m.lastEnd = p.end
+		m.pending = nil // its finish writes it now
+	}
 	// "Got it": a short sound the moment a clip starts (asked for or caught).
 	// A single kill saves without a word; the bigger play it turns into speaks.
 	fresh := !small && (m.pending == nil || m.pending.small)
@@ -619,14 +635,6 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 		} else {
 			go showToast("Clip saved", fmt.Sprintf("The last %d seconds, in your clips", m.set.KeySec))
 		}
-	}
-	after := time.Duration(m.set.After) * time.Second
-	if !auto {
-		after = 2 * time.Second
-	}
-	win := auto && isWin(title)
-	if win && after > winAfter {
-		after = winAfter // the game's end screen comes, then the game goes
 	}
 	if p := m.pending; p != nil {
 		// Another moment while the last one is still being recorded: one clip
@@ -655,6 +663,7 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 				p.first = lead
 			}
 		}
+		m.chainLocked(p, title, now)
 		return true
 	}
 	before := time.Duration(m.set.Before) * time.Second
@@ -676,27 +685,30 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 	}
 	name, source := m.filedLocked()
 	m.pending = &pendingSave{title: title, game: name, source: source, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
-	go m.finish(m.rec)
+	m.chainLocked(m.pending, title, now)
+	go m.finish(m.rec, m.pending)
 	return true
 }
 
 // finish waits out the seconds after the moment, then writes the clip.
-func (m *Manager) finish(rec recorder) {
+func (m *Manager) finish(rec recorder, p *pendingSave) {
 	for {
 		m.mu.Lock()
-		p := m.pending
 		wait := max(time.Until(p.end), time.Until(p.hold))
-		m.mu.Unlock()
-		if wait <= 0 {
-			break
+		if m.live && !p.apart {
+			wait = max(wait, time.Until(p.chain))
 		}
-		time.Sleep(wait)
+		if wait <= 0 || !rec.alive() {
+			break // still locked: nothing joins it past this point
+		}
+		m.mu.Unlock()
+		time.Sleep(min(wait, 300*time.Millisecond))
 	}
-	m.mu.Lock()
-	p := m.pending
-	m.pending = nil
-	m.lastEnd = p.end
-	m.saving++
+	if !p.apart {
+		m.pending = nil
+		m.lastEnd = p.end
+		m.saving++
+	}
 	dir := m.libraryDirLocked()
 	p.clean = cleanSpan(m.focus, p.first, p.end, p.at)
 	m.mu.Unlock()
@@ -748,6 +760,9 @@ func (m *Manager) apply() {
 		go m.GetFFmpeg(false)
 	}
 	if m.rec != nil && !m.rec.alive() {
+		if m.pending != nil || m.saving > 0 {
+			return // a clip still needs its pieces; finish comes back here
+		}
 		// ffmpeg went away (the game took the GPU, a driver reset): note it and
 		// try again in a bit.
 		if m.win != nil {
@@ -998,7 +1013,7 @@ func (m *Manager) State() State {
 	defer m.mu.Unlock()
 	s := State{
 		Supported: Supported(), Allowed: m.allowed, On: m.set.On, Game: m.game, Starting: m.starting,
-		Saving: m.saving > 0 || m.pending != nil, Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
+		Saving: m.saving > 0 || (m.pending != nil && time.Now().Before(m.pending.end)), Hotkey: m.hotkey, ShotKey: m.shotKey, Err: m.lastErr,
 		Dir: m.libraryDirLocked(), Before: m.set.Before, After: m.set.After, FFGet: m.ffget,
 		DiskLow: m.diskLow, Paused: m.paused, PauseNote: m.pauseNote,
 	}

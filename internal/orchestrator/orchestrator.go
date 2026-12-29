@@ -1589,8 +1589,9 @@ func (o *Orchestrator) tick() {
 		o.cacheOverlay(snap)
 		leagueOverlay = true
 		o.setMatch(leagueMatch(data, snap, time.Now()))
-		o.leagueKills(data, snap, time.Now())
+		// The big ones first: the fifth kill names the clip that waited for it.
 		o.leaguePenta(snap, time.Now())
+		o.leagueKills(data, snap, time.Now())
 		o.leagueWin(data, snap, time.Now())
 		o.presence(o.appFor("lol-game", orGlow(appLoL)), o.withFlash(o.styled("lol-game", leagueActivity(snap, data.GameData.GameTime, uname), leagueVars(snap)), time.Now()))
 		o.set(st)
