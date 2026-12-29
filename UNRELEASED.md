@@ -4,6 +4,10 @@ Changes riding the rolling dev build, waiting for the next numbered release. Add
 a line here as you build; at release time this list becomes the release notes
 and gets cleared.
 
+- Clips (Windows, off until you turn them on in the Clips window): big plays in League, VALORANT, CS2, Dota 2 and Fortnite, wins and Steam achievements save by themselves. F8 saves the last seconds of any game.
+- F9 takes a screenshot of the game.
+- Post to glow: give a clip or a screenshot a title, cut it, pick the cover, mute it. Clips stay on your PC until you post them, or until Auto-post is on.
+- What shows on your Glow page, hidden names and the stream delay are set in the app's Settings now and follow your account.
 - When a game ends with clips, the app opens on Clips right away instead of showing a notice.
 - Opening a newer download while the app runs now replaces it, instead of bringing the old one back.
 - Linking: a Cancel under "Waiting for browser", so a closed or lost glow.moe page doesn't leave you stuck; Link with browser starts a new one.
