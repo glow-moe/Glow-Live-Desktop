@@ -28,4 +28,4 @@ and gets cleared.
 - Clips: a slow penta in League is one clip now. After a kill the app waits for the next one before it saves, up to 30 seconds after a quadra.
 - Clips: when you post one, Tab writes its own title in the box so you can add to it.
 - Clips: looking at another window during VALORANT doesn't start the recording over anymore.
-- The app speaks Turkish and Spanish too, picked from your PC's language. Settings > App > Language changes it.
+- The app speaks 19 languages. Turkish and Spanish open by themselves if your PC is in them, the rest are in Settings > App > Language.

@@ -307,7 +307,7 @@
  "Use this frame as the cover": "Usar este cuadro como portada",
  "Cover at {s}": "Portada en {s}",
  "Cover: the big moment": "Portada: el gran momento",
- "{s} to {s}": "de {s} a {s}",
+ "{t} to {t}": "de {t} a {t}",
  "Post it without sound": "Publicarlo sin sonido",
  "Everyone on glow can see it for 30 days.": "Todos en glow pueden verla por 30 días.",
  "Everyone on glow can watch it for 30 days.": "Todos en glow pueden verlo por 30 días.",
@@ -522,5 +522,6 @@
  "Watching for a game": "Esperando un juego",
  "{n}s ago": "hace {n} s",
  "{s} didn't post while you were offline. Click to post it again.": "{s} no se publicó porque no tenías conexión. Haz clic para publicarlo otra vez.",
- "{n} clips didn't post while you were offline. Click to post it again.": "{n} clips no se publicaron porque no tenías conexión. Haz clic para publicarlos otra vez."
+ "{n} clips didn't post while you were offline. Click to post it again.": "{n} clips no se publicaron porque no tenías conexión. Haz clic para publicarlos otra vez.",
+ "Languages with * are machine translated.": "Los idiomas con * son traducción automática."
 }

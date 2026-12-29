@@ -307,7 +307,7 @@
  "Use this frame as the cover": "Bu kareyi kapak yap",
  "Cover at {s}": "Kapak: {s}",
  "Cover: the big moment": "Kapak: o büyük an",
- "{s} to {s}": "{s} ile {s} arası",
+ "{t} to {t}": "{t} ile {t} arası",
  "Post it without sound": "Sessiz paylaş",
  "Everyone on glow can see it for 30 days.": "glow'daki herkes 30 gün boyunca görebilir.",
  "Everyone on glow can watch it for 30 days.": "glow'daki herkes 30 gün boyunca izleyebilir.",
@@ -522,5 +522,6 @@
  "Watching for a game": "Oyun bekleniyor",
  "{n}s ago": "{n} sn önce",
  "{s} didn't post while you were offline. Click to post it again.": "{s} sen çevrimdışıyken paylaşılamadı. Tekrar paylaşmak için tıkla.",
- "{n} clips didn't post while you were offline. Click to post it again.": "{n} klip sen çevrimdışıyken paylaşılamadı. Tekrar paylaşmak için tıkla."
+ "{n} clips didn't post while you were offline. Click to post it again.": "{n} klip sen çevrimdışıyken paylaşılamadı. Tekrar paylaşmak için tıkla.",
+ "Languages with * are machine translated.": "Yanında * olan diller makine çevirisi."
 }

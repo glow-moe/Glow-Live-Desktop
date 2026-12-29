@@ -8,11 +8,11 @@
   document.documentElement.lang = L.code;
   if (/^(ar|he)$/.test(L.code)) document.documentElement.dir = "rtl";
 
-  const HOLE = /\{[ns]\}/g;
+  const HOLE = /\{[nst]\}/g;
   const patterns = Object.keys(table)
     .filter((k) => k.search(HOLE) >= 0)
     .sort((a, b) => b.replace(HOLE, "").length - a.replace(HOLE, "").length || (a < b ? -1 : 1))
-    .map((k) => [new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{n\}/g, "(\\d+)").replace(/\{s\}/g, "(.+?)") + "$"), table[k]]);
+    .map((k) => [new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{n\}/g, "(\\d+)").replace(/\{t\}/g, "([\\d:.]+)").replace(/\{s\}/g, "(.+?)") + "$"), table[k]]);
   const own = (s) => (Object.prototype.hasOwnProperty.call(table, s) ? table[s] : null);
   const one = (s) => {
     const v = own(s);
@@ -42,23 +42,32 @@
 
   // Names people and games gave: only the app's own stand-ins ("Clip").
   const NAMES = ".ct, .ptitle, #cm-title, #lastclip-title, #cf-game option, #news-list, #uname, .grow .name, #clips-key, #shot-key, #clips-dir";
+  // What this wrote last: a translation can be another English text ("Post").
+  const wrote = new WeakMap();
   const text = (n) => {
     const raw = n.nodeValue;
-    if (!raw || !/[A-Za-z]/.test(raw)) return;
+    if (!raw || wrote.get(n) === raw || !/[A-Za-z]/.test(raw)) return;
     const s = raw.replace(/\s+/g, " ").trim();
     const el = n.parentElement;
     if (!s || !el || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
     const v = el.closest(NAMES) ? own(s) ?? s : T(s);
-    if (v !== s) n.nodeValue = raw.match(/^\s*/)[0] + v + raw.match(/\s*$/)[0];
+    if (v === s) return;
+    const out = (/^[.,،。]/.test(v) ? "" : raw.match(/^\s*/)[0]) + v + raw.match(/\s*$/)[0];
+    wrote.set(n, out);
+    n.nodeValue = out;
   };
   const ATTRS = ["title", "placeholder", "aria-label"];
   const attrs = (el) => {
+    let mine = wrote.get(el);
     for (const a of ATTRS) {
       const s = el.getAttribute(a);
-      if (!s) continue;
+      if (!s || mine?.[a] === s) continue;
       // The title box shows the clip's own name.
       const v = el.classList.contains("potitle") ? own(s) ?? s : T(s);
-      if (v !== s) el.setAttribute(a, v);
+      if (v === s) continue;
+      if (!mine) wrote.set(el, (mine = {}));
+      mine[a] = v;
+      el.setAttribute(a, v);
     }
   };
   const all = (n) => {

@@ -4,7 +4,8 @@
 // with web/i18n.js and the same tables.
 //
 // A new language is one more json with the same keys, plus its line in Names.
-// {n} stands for a number and {s} for anything else, in both.
+// {n} stands for a number, {t} for a time (0:12) and {s} for anything else, in
+// both.
 package lang
 
 import (
@@ -23,10 +24,21 @@ var files embed.FS
 type Name struct {
 	Code  string `json:"code"`
 	Label string `json:"label"`
+	// Machine: translated by a machine, so it's only there to pick and never
+	// opens by itself (glow.moe does the same).
+	Machine bool `json:"machine,omitempty"`
 }
 
 // Names are the languages the app speaks, as glow.moe names them.
-var Names = []Name{{"en", "English"}, {"tr", "Türkçe"}, {"es", "Español (LatAm)"}}
+var Names = []Name{
+	{"en", "English", false}, {"tr", "Türkçe", false}, {"es", "Español (LatAm)", false},
+	{"ja", "日本語", true}, {"pt-BR", "Português (BR)", true}, {"de", "Deutsch", true},
+	{"fr", "Français", true}, {"id", "Bahasa Indonesia", true}, {"ko", "한국어", true},
+	{"vi", "Tiếng Việt", true}, {"th", "ไทย", true}, {"it", "Italiano", true},
+	{"nl", "Nederlands", true}, {"zh-TW", "繁體中文", true}, {"pl", "Polski", true},
+	{"he", "עברית", true}, {"ar", "العربية", true}, {"uk", "Українська", true},
+	{"ru", "Русский", true},
+}
 
 func known(code string) bool {
 	for _, n := range Names {
@@ -38,23 +50,17 @@ func known(code string) bool {
 }
 
 // Pick is the language for a setting ("" is the PC's own) and the PC's
-// languages in the order Windows has them. A regional one falls back to its
-// base ("es-AR" is "es"), then to one that shares it ("pt-PT" is "pt-BR").
+// languages in the order Windows has them: the first one a person translated
+// ("es-AR" is "es"), else English.
 func Pick(setting string, system []string) string {
 	if known(setting) {
 		return setting
 	}
 	for _, tag := range system {
-		if known(tag) {
-			return tag
-		}
 		base, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(tag, "_", "-")), "-")
-		if known(base) {
-			return base
-		}
 		for _, n := range Names {
-			if b, _, _ := strings.Cut(strings.ToLower(n.Code), "-"); b == base {
-				return n.Code
+			if n.Code == base && !n.Machine {
+				return base
 			}
 		}
 	}
@@ -87,7 +93,7 @@ func Table(c string) map[string]string {
 	return m
 }
 
-var hole = regexp.MustCompile(`\{[ns]\}`)
+var hole = regexp.MustCompile(`\{[nst]\}`)
 
 // Use switches the language the app speaks from here on.
 func Use(c string) {
@@ -97,7 +103,7 @@ func Use(c string) {
 		if !hole.MatchString(k) {
 			continue
 		}
-		re := strings.ReplaceAll(strings.ReplaceAll(regexp.QuoteMeta(k), `\{n\}`, `(\d+)`), `\{s\}`, `(.+?)`)
+		re := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(regexp.QuoteMeta(k), `\{n\}`, `(\d+)`), `\{t\}`, `([\d:.]+)`), `\{s\}`, `(.+?)`)
 		ps = append(ps, pattern{regexp.MustCompile("^" + re + "$"), k, v})
 	}
 	// The one that says most first: "LIVE - {s}" before "{s}"-heavy ones.

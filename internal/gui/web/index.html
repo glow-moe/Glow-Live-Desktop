@@ -125,7 +125,7 @@
       .rules a { color: inherit; font-weight: 700; }
       .rules input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; accent-color: #d92f86; cursor: pointer; }
       /* The main screen. */
-      .rbtn { width: 52px; height: 46px; flex: 0 0 auto; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee; transition: 0.15s; font: inherit; }
+      .rbtn { min-width: 52px; padding: 0 5px; height: 46px; flex: 0 0 auto; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee; transition: 0.15s; font: inherit; }
       .rbtn span { font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; }
       .rbtn:hover { background: #fbefff; border-color: #d9a6ef; transform: translateY(-1px); }
       .plink { text-decoration: none; }
@@ -169,7 +169,7 @@
       .snavlabel { margin: 14px 14px 2px; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #b89cc6; }
       html.dark .snavlabel { color: #7d6b8a; }
       /* Clips: a gallery; cards are a picture and a line, the player has the rest. */
-      .snav .cnt { float: right; font-size: 11px; color: #b89cc6; font-weight: 700; }
+      .snav .cnt { float: inline-end; font-size: 11px; color: #b89cc6; font-weight: 700; }
       .cside { margin-top: 18px; padding: 12px; border-radius: 14px; background: #fdf3fa; border: 1px solid #f3d9ef; display: flex; flex-direction: column; gap: 6px; }
       .crec { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #2a1736; }
       .csub { font-size: 11.5px; color: #9a7fa8; line-height: 1.4; }
@@ -201,7 +201,7 @@
       .ccard .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #2a1736, #6b2f6b); box-shadow: 0 10px 24px -16px rgba(42, 23, 54, 0.6); }
       .ccard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s; }
       .ccard:hover .thumb img { transform: scale(1.04); }
-      .cday { grid-column: 1 / -1; margin: 6px 0 -6px; font-size: 14px; font-weight: 800; text-align: left; }
+      .cday { grid-column: 1 / -1; margin: 6px 0 -6px; font-size: 14px; font-weight: 800; text-align: start; }
       .cday:first-child { margin-top: 0; }
       .cmatch .cmt { min-width: 0; display: flex; flex-direction: column; }
       .cmatch .cmt span { font-size: 12px; opacity: 0.75; }
@@ -297,7 +297,7 @@
       .ctoast.on { opacity: 1; transform: translate(-50%, 0); }
       .sel.dev { max-width: 280px; text-overflow: ellipsis; }
       .gbin { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #6a4c78; flex: 0 0 auto; }
-      .gbin .sel { margin-left: 0; width: 64px; text-align: right; }
+      .gbin .sel { margin-left: 0; width: 64px; text-align: end; }
       html.dark .gbin { color: #e6dcef; }
       .keybtn { margin-top: 0 !important; width: auto !important; flex: 0 0 auto; padding: 7px 14px !important; font-family: ui-monospace, Consolas, monospace; }
       .keybtn.wait { background: linear-gradient(100deg, #ff66b3, #9b5cff) !important; color: #fff !important; }
@@ -396,7 +396,7 @@
       @media (min-width: 700px) {
         .smodal .sgrid { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; height: calc(100% - 52px); }
         .smodal .snav { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
-        .smodal .snav button { text-align: left; font: inherit; font-size: 13.5px; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 0; background: transparent; color: #9a7fa8; cursor: pointer; }
+        .smodal .snav button { text-align: start; font: inherit; font-size: 13.5px; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 0; background: transparent; color: #9a7fa8; cursor: pointer; }
         .smodal .snav button.on { background: #fdf3fa; color: #a24fc0; }
         .smodal .sbody { overflow-y: auto; padding-right: 8px; max-width: 760px; }
         /* The clips themselves use the whole window; its settings stay a readable column. */
@@ -415,6 +415,16 @@
         .cmodal { inset: 0; border-radius: 0; padding: 22px 30px 30px; box-shadow: none; }
         .cmodal .uname { font-size: 20px !important; }
       }
+      /* Arabic and Hebrew. Segoe UI's heaviest weight has neither, so bold does
+         that job; names, the player and its times keep their own direction. */
+      @font-face { font-family: "Glow RTL"; src: local("Segoe UI"); font-weight: 100 599; }
+      @font-face { font-family: "Glow RTL"; src: local("Segoe UI Bold"), local("Segoe UI"); font-weight: 600 900; }
+      [dir="rtl"] body, :where([dir="rtl"]) :is(button, select, input) { font-family: "Glow RTL", system-ui, sans-serif; }
+      [dir="rtl"] #uname { direction: ltr; text-align: right; }
+      [dir="rtl"] .gv, [dir="rtl"] .ccard .dur { direction: ltr; }
+      [dir="rtl"] #btn-back, [dir="rtl"] #clips-back { transform: scaleX(-1); }
+      [dir="rtl"] .gicon:not(.hide) + .dot { left: auto; right: 41px; }
+      [dir="rtl"] .potab { right: auto; left: 8px; }
     </style>
   </head>
   <body>
@@ -769,7 +779,7 @@
               <select class="sel" id="theme-sel"><option value="">Light</option><option value="dark">Dark</option><option value="system">Match Windows</option></select>
             </div>
             <div class="srow">
-              <span class="st"><b>Language</b><small>The app's language. Notes and the tray menu follow it too.</small></span>
+              <span class="st"><b>Language</b><small>The app's language. Notes and the tray menu follow it too.</small><small>Languages with * are machine translated.</small></span>
               <select class="sel" id="lang-sel"><option value="">Match Windows</option></select>
             </div>
             <label class="srow">
@@ -2276,7 +2286,7 @@
       });
       // The app's language: every text is set again, so the page starts over.
       const lang = window.GLOW_LANG || { names: [], setting: "" };
-      for (const n of lang.names) $("lang-sel").append(Object.assign(document.createElement("option"), { value: n.code, textContent: n.label }));
+      for (const n of lang.names) $("lang-sel").append(Object.assign(document.createElement("option"), { value: n.code, textContent: n.label + (n.machine ? " *" : "") }));
       $("lang-sel").value = lang.setting;
       $("lang-sel").onchange = async () => {
         await api("config", { lang: $("lang-sel").value });

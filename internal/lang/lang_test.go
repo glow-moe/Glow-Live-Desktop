@@ -49,6 +49,9 @@ func TestPick(t *testing.T) {
 		{"", nil, "en"},
 		{"en", []string{"tr-TR"}, "en"},
 		{"nope", []string{"tr-TR"}, "tr"},
+		{"", []string{"de-DE", "tr-TR"}, "tr"},
+		{"", []string{"pt-BR"}, "en"},
+		{"pt-BR", []string{"tr-TR"}, "pt-BR"},
 	} {
 		if got := Pick(c.setting, c.system); got != c.want {
 			t.Errorf("Pick(%q, %v) = %q, want %q", c.setting, c.system, got, c.want)
@@ -64,6 +67,8 @@ func TestT(t *testing.T) {
 		"The last 30 seconds, in your clips": "Son 30 saniye kliplerinde",
 		"Watching · last push 3m ago":        "Bekliyor · son gönderim: 3 dk önce",
 		"Triple Kill as Janna":               "Triple Kill as Janna",
+		"Welcome to Bloxburg":                "Welcome to Bloxburg",
+		"0:05 to 0:20":                       "0:05 ile 0:20 arası",
 	} {
 		if got := T(in); got != want {
 			t.Errorf("T(%q) = %q, want %q", in, got, want)
