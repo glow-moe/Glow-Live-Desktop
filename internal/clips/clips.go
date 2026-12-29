@@ -242,42 +242,43 @@ type pendingSave struct {
 
 // Manager owns the buffer and the saved clips. Safe from any goroutine.
 type Manager struct {
-	mu        sync.Mutex
-	allowed   bool
-	set       Settings
-	game      string
-	live      bool
-	rec       recorder
-	encName   string     // the encoder that worked last time, tried first
-	recAt     time.Time  // when rec started
-	guard     crashGuard // what keeps crashing on this PC (fallback.go)
-	noted     string     // the game the "Recording" note was shown for, once each
-	stopAt    time.Time
-	retryAt   time.Time
-	diskAt    time.Time // last look at the free space (diskLowLocked)
-	diskLow   bool
-	pending   *pendingSave
-	saving    int       // clips being written right now
-	lastEnd   time.Time // where the last clip ended
-	starting  bool      // a buffer is being started (startLocked)
-	lastErr   string
-	hotkey    string
-	hotkeyOff func()
-	shotKey   string
-	shotOff   func()
-	shooting  bool                      // a screenshot is being saved (shot.go)
-	gameName  string                    // the game's own name ("Contagion" for "steam"), Follow
-	shotsOpen bool                      // glow.moe opened screenshots for the account (AllowShots)
-	rounds    map[string]map[int]string // VALORANT rounds put aside: match -> round -> id (rounds.go)
-	ffget     FFmpegGet                 // ffmpeg being fetched for this PC (getffmpeg.go)
-	ffgetAt   time.Time
-	onSaved   func(Clip)
-	posting   map[string]*PostState // clip id → its post in progress (post.go)
-	cost      costSample            // the last CPU reading, for the next one's difference
-	session   int                   // clips saved since the game started (end-of-game notice)
-	wasLive   bool
-	onSession func(n int)
-	name      string // glow.moe username, under the logo (post.go)
+	mu                   sync.Mutex
+	allowed              bool
+	set                  Settings
+	game                 string
+	live                 bool
+	rec                  recorder
+	encName              string     // the encoder that worked last time, tried first
+	recAt                time.Time  // when rec started
+	guard                crashGuard // what keeps crashing on this PC (fallback.go)
+	noted                string     // the game the "Recording" note was shown for, once each
+	stopAt               time.Time
+	retryAt              time.Time
+	diskAt               time.Time // last look at the free space (diskLowLocked)
+	diskLow              bool
+	pending              *pendingSave
+	saving               int       // clips being written right now
+	lastEnd              time.Time // where the last clip ended
+	starting             bool      // a buffer is being started (startLocked)
+	lastErr              string
+	hotkey               string
+	hotkeyOff            func()
+	shotKey              string
+	shotOff              func()
+	shooting             bool                      // a screenshot is being saved (shot.go)
+	lastName, lastSource string                    // the game before "" (filedLocked)
+	gameName             string                    // the game's own name ("Contagion" for "steam"), Follow
+	shotsOpen            bool                      // glow.moe opened screenshots for the account (AllowShots)
+	rounds               map[string]map[int]string // VALORANT rounds put aside: match -> round -> id (rounds.go)
+	ffget                FFmpegGet                 // ffmpeg being fetched for this PC (getffmpeg.go)
+	ffgetAt              time.Time
+	onSaved              func(Clip)
+	posting              map[string]*PostState // clip id → its post in progress (post.go)
+	cost                 costSample            // the last CPU reading, for the next one's difference
+	session              int                   // clips saved since the game started (end-of-game notice)
+	wasLive              bool
+	onSession            func(n int)
+	name                 string // glow.moe username, under the logo (post.go)
 	// auto-post (auto.go): the front window's samples, the clips waiting for
 	// the match to end, and the line to glow.moe.
 	focus     []focusSample
@@ -413,6 +414,9 @@ func (m *Manager) Game(game string, live bool) {
 func (m *Manager) Follow(allowed bool, game, name string, live bool) {
 	m.mu.Lock()
 	m.allowed = allowed
+	if m.game != "" {
+		m.lastName, m.lastSource = m.clipNameLocked(), m.game
+	}
 	m.game, m.gameName = game, strings.TrimSpace(name)
 	m.live = live && Recordable(game) && !m.offLocked()
 	if !m.live {
@@ -477,6 +481,25 @@ func (m *Manager) clipGameLocked() string {
 		return m.gameName
 	}
 	return m.game
+}
+
+// Since is when the buffer running now started (zero: none is).
+func (m *Manager) Since() time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rec == nil {
+		return time.Time{}
+	}
+	return m.recAt
+}
+
+// filedLocked is the game a clip saved now goes under, and the app's key for
+// it. Between two games (the buffer runs a little longer) that's the last one.
+func (m *Manager) filedLocked() (name, source string) {
+	if m.game == "" {
+		return m.lastName, m.lastSource
+	}
+	return m.clipNameLocked(), m.game
 }
 
 // clipNameLocked is what a clip is filed under: clipGameLocked, but a Roblox
@@ -628,7 +651,8 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 			}
 		}
 	}
-	m.pending = &pendingSave{title: title, game: m.clipNameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
+	name, source := m.filedLocked()
+	m.pending = &pendingSave{title: title, game: name, source: source, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
 	go m.finish(m.rec)
 	return true
 }
@@ -847,7 +871,12 @@ func (m *Manager) startLocked() {
 		if win != nil {
 			go m.watchBlack(rec, *win)
 		}
+		// The CPU is never the first to be tried next time: the graphics card
+		// may only have been busy.
 		m.encName = rec.encoder()
+		if m.encName == cpuEncoder {
+			m.encName = ""
+		}
 		m.lastErr = ""
 		if m.guard.mute {
 			m.lastErr = "Recording without sound: the sound kept stopping the recorder"

@@ -42,6 +42,11 @@ func TestRobloxClipName(t *testing.T) {
 			t.Errorf("off by %q = %v", off, !want)
 		}
 	}
+	// The clip key between two games: the game just left.
+	m.Follow(false, "", "", false)
+	if n, src := m.filedLocked(); n != "Blox Fruits" || src != "roblox" {
+		t.Errorf("between games: %q %q", n, src)
+	}
 	p := pendingSave{title: "BADGE: Welcome!", game: "Blox Fruits", source: "roblox", at: time.Date(2026, 12, 29, 20, 24, 3, 0, time.Local)}
 	if id := clipID(p, t.TempDir()); id != "Blox_Fruits_Roblox_2026-12-29_20-24-03_BADGE_Welcome" {
 		t.Errorf("file name %q", id)

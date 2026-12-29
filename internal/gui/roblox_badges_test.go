@@ -32,10 +32,10 @@ func TestBadgeWatch(t *testing.T) {
 	if again := w.take(a, time.Time{}, now.Add(6*time.Second)); len(again) != 0 {
 		t.Errorf("the same badges twice: %v", again)
 	}
-	// The badge for coming in isn't a clip, the one after it is.
+	// One from before the recording isn't a clip, the one after it is.
 	var in badgeWatch
-	if got := in.take(a, now.Add(-21500*time.Millisecond), now); len(got) != 1 || got[0].title != "BADGE: 100 Jump" {
-		t.Errorf("after joining: %v", got)
+	if got := in.take(a, now.Add(-20*time.Second), now); len(got) != 1 || got[0].title != "BADGE: 100 Jump" {
+		t.Errorf("once recording: %v", got)
 	}
 	// Not signed in: a long wait here, but the next game is asked about at once.
 	w.take(answer(t, `{"on":false,"every":600,"badges":[]}`), time.Time{}, now)

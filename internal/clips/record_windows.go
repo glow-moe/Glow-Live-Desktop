@@ -223,6 +223,42 @@ func tryOrder(prefer string, skip map[string]bool, quality string, win *proc.Win
 	return order
 }
 
+// errQuiet: the try ended without a word why. A game that's still opening does
+// that (Roblox, 12-29: NVENC was turned down once and the CPU kept the whole
+// session), a driver that can't always says so.
+var errQuiet = errors.New("ended without saying why")
+
+// quietTries is how often an encoder is tried again after errQuiet.
+const quietTries = 3
+
+// probeAgain is probe with a second and a third chance after errQuiet. A
+// window that's gone meanwhile is errStill: the game's next one is looked for.
+func probeAgain(ff string, e encoder, win *proc.Window) error {
+	return again(func() error { return probe(ff, e, win) }, func() bool {
+		if win == nil {
+			return true
+		}
+		_, open := proc.WindowNow(win.HWND)
+		return open
+	}, time.Second)
+}
+
+func again(try func() error, open func() bool, wait time.Duration) error {
+	var err error
+	for n := 1; ; n++ {
+		if err = try(); err == nil {
+			return nil
+		}
+		if !open() {
+			return errStill
+		}
+		if !errors.Is(err, errQuiet) || n == quietTries {
+			return err
+		}
+		time.Sleep(wait)
+	}
+}
+
 // probe runs the encoder on a few real frames: the only sure way to know a
 // driver takes it.
 func probe(ff string, e encoder, win *proc.Window) error {
@@ -241,7 +277,11 @@ func probe(ff string, e encoder, win *proc.Window) error {
 	select {
 	case err := <-done:
 		if err != nil {
-			return fmt.Errorf("%s: %s", e.name, firstProblem(out.Bytes()))
+			why := firstProblem(out.Bytes())
+			if why == "" {
+				return fmt.Errorf("%s: %w", e.name, errQuiet)
+			}
+			return fmt.Errorf("%s: %s", e.name, why)
 		}
 		return nil
 	case <-time.After(8 * time.Second):
@@ -380,7 +420,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	var errs []string
 	order := tryOrder(prefer, skip, quality, win)
 	for i := range order {
-		if err := probe(ff, order[i], win); err != nil {
+		if err := probeAgain(ff, order[i], win); err != nil {
 			if errors.Is(err, errStill) {
 				return nil, err // no encoder gets a picture out of it
 			}

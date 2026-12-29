@@ -46,13 +46,10 @@ func (w *badgeWatch) due(place int64, now time.Time) bool {
 	return !now.Before(w.next)
 }
 
-// joinBadge: many games give a badge just for coming in ("Welcome!"), before
-// the buffer has anything in it. Nothing happened yet, so no clip.
-const joinBadge = 15 * time.Second
-
-// take is the clips an answer asks for, the oldest first. joined: when they
-// came into this game (zero: not known).
-func (w *badgeWatch) take(a badgeAnswer, joined, now time.Time) []badgeMoment {
+// take is the clips an answer asks for, the oldest first. since: when the
+// recording started. A badge from before it (many games give one for coming
+// in) has no picture, so no clip.
+func (w *badgeWatch) take(a badgeAnswer, since, now time.Time) []badgeMoment {
 	every := time.Duration(a.Every) * time.Second
 	if every < 5*time.Second {
 		every = 5 * time.Second
@@ -69,7 +66,8 @@ func (w *badgeWatch) take(a badgeAnswer, joined, now time.Time) []badgeMoment {
 		}
 		w.seen[b.ID] = true
 		at := now.Add(-time.Duration(b.Ago) * time.Millisecond)
-		if !joined.IsZero() && at.Before(joined.Add(joinBadge)) {
+		if at.Before(since) {
+			applog.Printf("roblox: BADGE: %s came before the recording did", b.Name)
 			continue
 		}
 		out = append(out, badgeMoment{"BADGE: " + b.Name, at})
@@ -97,7 +95,7 @@ func (s *Server) followBadges() {
 		if err != nil || status != http.StatusOK {
 			a = badgeAnswer{Every: 60}
 		}
-		for _, m := range w.take(a, g.JoinedAt, time.Now()) {
+		for _, m := range w.take(a, s.clips.Since(), time.Now()) {
 			applog.Printf("roblox: %s, %.1fs ago", m.title, time.Since(m.at).Seconds())
 			s.clips.MomentAt(m.title, m.at)
 		}
