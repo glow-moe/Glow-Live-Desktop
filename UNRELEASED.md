@@ -38,3 +38,4 @@ and gets cleared.
 - Clips > Recording: pick the size (up to 4K) and the frame rate (up to 120).
 - Roblox: clips carry the name of the game you were in and a small Roblox mark.
 - The clip player fills the screen and takes the clip's own shape, with arrows to the next and the one before.
+- Steam: the built-in game table refreshed (20900 games) so new releases get their own "Playing <game>" headline offline too.
