@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/glow-moe/glow-collector/internal/proc"
 )
 
 func TestWithQuality(t *testing.T) {
@@ -63,5 +65,20 @@ func TestFreeBytes(t *testing.T) {
 	}
 	if n := freeBytes(os.TempDir() + `\no\such\folder\yet`); n <= 0 {
 		t.Fatalf("a folder not made yet asks its drive: %d", n)
+	}
+}
+
+// A window is asked for twice the frames and thinned, before anything copies
+// them off the GPU; the whole screen is asked for exactly what's kept.
+func TestWindowGrab(t *testing.T) {
+	g := encoders[2].grab(&proc.Window{HWND: 7})
+	if !strings.Contains(g, "hwnd=7:max_framerate=120:") || !strings.Contains(g, ",fps=60,hwdownload") {
+		t.Fatalf("60 FPS window: %s", g)
+	}
+	if g := withQuality(encoders[0], "720p30").grab(&proc.Window{HWND: 7}); !strings.Contains(g, "max_framerate=60:") || !strings.Contains(g, ",fps=30,") {
+		t.Fatalf("30 FPS window: %s", g)
+	}
+	if g := encoders[0].grab(nil); !strings.HasPrefix(g, "ddagrab=") || strings.Contains(g, "gfxcapture") {
+		t.Fatalf("whole screen: %s", g)
 	}
 }

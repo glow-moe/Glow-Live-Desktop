@@ -123,9 +123,13 @@ func withQuality(e encoder, q string) encoder {
 // grab is the picture going in: the game's window, or (win nil) the whole
 // main screen. Even sizes, which the encoders want; a window that changes size
 // is fitted into the first one until the buffer follows (watchWindow).
+//
+// Twice the frames are asked for and half kept: Windows hands a window's
+// frames out on the screen's own beat, so asking a 144 Hz screen for 60 a
+// second gave 48 new ones (measured 12-29).
 func (e encoder) grab(win *proc.Window) string {
 	if win != nil {
-		return fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=0:width=-2:height=-2:resize_mode=scale_aspect%s[v]", win.HWND, e.fps, e.filter)
+		return fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=0:width=-2:height=-2:resize_mode=scale_aspect,fps=%d%s[v]", win.HWND, 2*e.fps, e.fps, e.filter)
 	}
 	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
 }
