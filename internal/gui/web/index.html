@@ -518,6 +518,7 @@
             <div class="crec"><span class="rec" id="clips-dot"></span><b id="clips-main">Off</b></div>
             <div class="csub" id="clips-sub"></div>
             <button class="btn ghost hide" id="clips-ffretry" style="margin-top:8px">Try again</button>
+            <button class="btn ghost hide" id="clips-screen"></button>
             <button class="btn ghost hide" id="clips-save">Save the last seconds</button>
             <div class="csub hide" id="clips-quota"></div>
           </div>
@@ -1857,9 +1858,12 @@
         } else if (st.on && st.diskLow && !st.recording) {
           main = "Paused";
           sub = st.err || "Your drive is almost full.";
+        } else if (st.on && st.unable && !st.recording) {
+          main = "Not recording";
+          sub = "Clips record only the game's window, and this game doesn't let us. You can record your whole screen in it instead: anything else on your screen shows in the clips too.";
         } else if (st.on && st.recording) {
           main = st.saving ? "Saving a clip…" : "Recording";
-          sub = [gameNames[st.game] || "", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
+          sub = [gameNames[st.game] || "", st.screen ? "your whole screen" : "only the game", st.audio ? "with sound" : "no sound"].filter(Boolean).join(" · ");
           // What it costs, so anyone can see it doesn't eat the game.
           if (st.memMB) sub += ` · ${st.cpu < 0.1 ? "<0.1" : st.cpu.toFixed(1)}% CPU, ${st.memMB} MB`;
           if (st.hotkey === "" && $("clips-hotkey").checked) sub += " · " + $("clips-key").textContent + " is taken by another app";
@@ -1873,6 +1877,13 @@
         if (st.on && st.err && st.ffmpeg) sub = st.err;
         $("clips-main").textContent = main;
         $("clips-sub").textContent = sub;
+        const wide = $("clips-screen");
+        wide.classList.toggle("hide", !(st.on && st.clipGame && (st.unable || st.screen)));
+        wide.textContent = st.screen ? "Record only the game" : "Record my whole screen";
+        wide.onclick = async () => {
+          await api("config", { clipsScreenGame: { game: st.clipGame, on: !st.screen } });
+          loadClips(true);
+        };
         $("clips-ffretry").classList.toggle("hide", !(st.on && !st.ffmpeg && !fg.busy && fg.err));
         $("clips-save").classList.toggle("hide", !st.recording);
         if (st.dir) $("clips-dir").textContent = st.dir;

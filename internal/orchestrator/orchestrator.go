@@ -31,6 +31,7 @@ import (
 	"github.com/glow-moe/glow-collector/internal/live"
 	"github.com/glow-moe/glow-collector/internal/pair"
 	"github.com/glow-moe/glow-collector/internal/poster"
+	"github.com/glow-moe/glow-collector/internal/proc"
 	"github.com/glow-moe/glow-collector/internal/roblox"
 	"github.com/glow-moe/glow-collector/internal/snapshot"
 	"github.com/glow-moe/glow-collector/internal/steam"
@@ -988,6 +989,8 @@ type Status struct {
 	AppID    int    `json:"appId"`    // Steam appid of the current game (0 if none)
 	GameName string `json:"gameName"` // Steam game name, for the settings list
 	Hidden   bool   `json:"hidden"`   // the user turned this game off in the app
+	// Target is how clips find this game's window (this PC only).
+	Target proc.Target `json:"-"`
 	// Tray + status line: when the last push landed (unix ms, 0 = never this
 	// session) and whether the server turned this build away (426), which only
 	// a successful push after an update clears.
@@ -1091,6 +1094,7 @@ type Orchestrator struct {
 	onRounds            func(string, map[int]string)
 	pcScanAt            time.Time // last process list read for PcGames (tick goroutine only)
 	pcFound             string
+	pcExe               string // its exe ("" for Java Minecraft, known by its window)
 	// The full-screen fallback (fullscreen.go), tick goroutine only.
 	fsScanAt     time.Time
 	fsPID        uint32
@@ -1901,6 +1905,7 @@ func (o *Orchestrator) post(cfg config.Config, delaySec int, snap any, st *Statu
 }
 
 func (o *Orchestrator) set(s Status) {
+	s.Target = o.clipTarget(s)
 	o.mu.Lock()
 	if prev := o.status; prev.Err != s.Err || prev.Game != s.Game || prev.InGame != s.InGame {
 		applog.Printf("status game=%q inGame=%v detail=%q err=%q", s.Game, s.InGame, s.Detail, s.Err)
@@ -1916,6 +1921,18 @@ func (o *Orchestrator) set(s Status) {
 	o.mu.Unlock()
 	o.reportErr(s, kind, detail)
 	o.emit(s)
+}
+
+// clipTarget is what's known of the game's window, for clips.
+func (o *Orchestrator) clipTarget(s Status) proc.Target {
+	t := proc.Target{Key: s.Game, AppID: s.AppID}
+	switch s.Game {
+	case "pc":
+		t.Exe = o.pcExe
+	case "fullscreen":
+		t.PID = o.fsPID
+	}
+	return t
 }
 
 // unlinkedMsg is the status line when glow.moe turns this PC's key down.

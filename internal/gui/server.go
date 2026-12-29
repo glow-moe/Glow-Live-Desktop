@@ -754,6 +754,11 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 				Game string `json:"game"`
 				Off  bool   `json:"off"`
 			} `json:"clipsOffGame"`
+			// This game's whole screen may be recorded (clips/window.go).
+			ClipsScreenGame *struct {
+				Game string `json:"game"`
+				On   bool   `json:"on"`
+			} `json:"clipsScreenGame"`
 			HideGame *struct {
 				AppID  int  `json:"appId"`
 				Hidden bool `json:"hidden"`
@@ -865,6 +870,9 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if g := body.ClipsOffGame; g != nil && strings.TrimSpace(g.Game) != "" && len(g.Game) <= 200 {
 			s.cfg.ClipsOffGames = setOff(s.cfg.ClipsOffGames, strings.TrimSpace(g.Game), g.Off)
+		}
+		if g := body.ClipsScreenGame; g != nil && strings.TrimSpace(g.Game) != "" && len(g.Game) <= 200 {
+			s.cfg.ClipsScreenGames = setOff(s.cfg.ClipsScreenGames, strings.TrimSpace(g.Game), g.On)
 		}
 		if body.ClipsShotKey != nil {
 			if _, _, name, ok := clips.ParseKey(*body.ClipsShotKey); ok {

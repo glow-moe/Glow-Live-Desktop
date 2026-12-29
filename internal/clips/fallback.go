@@ -68,7 +68,8 @@ func (g *crashGuard) died(enc string, audio, mic bool, lived time.Duration, why 
 // screenLost: Windows took the screen grab away (the game changed how it
 // draws, a sign-in prompt). No other encoder would do better.
 func screenLost(why string) bool {
-	return strings.Contains(strings.ToLower(why), "ddagrab")
+	why = strings.ToLower(why)
+	return strings.Contains(why, "ddagrab") || strings.Contains(why, "gfxcapture")
 }
 
 // lastLines is the end of ffmpeg's output on one line, for the log.

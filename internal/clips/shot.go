@@ -68,6 +68,11 @@ func (m *Manager) Shot() bool {
 		return false
 	}
 	a, ok := shotArea()
+	if m.win != nil {
+		// The buffer is the game's window already, on whichever screen.
+		pid, _ := sampleFocus()
+		a, ok = area{w: 1, h: 1}, pid == m.win.PID
+	}
 	if !ok {
 		m.mu.Unlock()
 		applog.Printf("clips: screenshot skipped, no game window in front")

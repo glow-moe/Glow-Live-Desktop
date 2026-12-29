@@ -42,11 +42,11 @@ func TestQualityLive(t *testing.T) {
 	}
 	ff := FindFFmpeg()
 	e := withQuality(encoders[0], "720p30")
-	if err := probe(ff, e); err != nil {
+	if err := probe(ff, e, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := t.TempDir() + "/q.mp4"
-	args := append([]string{"-hide_banner", "-loglevel", "error", "-filter_complex", e.grab(), "-map", "[v]", "-frames:v", "30"}, e.args...)
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-filter_complex", e.grab(nil), "-map", "[v]", "-frames:v", "30"}, e.args...)
 	if b, err := exec.Command(ff, append(args, "-y", out)...).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, b)
 	}

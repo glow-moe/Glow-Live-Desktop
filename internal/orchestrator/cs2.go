@@ -225,21 +225,21 @@ func (o *Orchestrator) pcGame(list map[string]string) (string, bool) {
 	}
 	if time.Since(o.pcScanAt) >= 5*time.Second {
 		o.pcScanAt = time.Now()
-		o.pcFound = ""
+		o.pcFound, o.pcExe = "", ""
 		running := proc.Names()
 		best := ""
 		for exe, name := range list {
 			// Map order is random: take the first exe alphabetically so two games
 			// open at once don't swap places between scans.
 			if running[strings.ToLower(exe)] && (best == "" || exe < best) {
-				best, o.pcFound = exe, name
+				best, o.pcExe, o.pcFound = exe, exe, name
 			}
 		}
 		// Java Minecraft runs as javaw.exe, like any Java program, so the exe
 		// can't name it: its window can ("Minecraft 1.21.4", a client's own).
 		if o.pcFound == "" && (running["javaw.exe"] || running["java.exe"]) {
 			for _, t := range proc.WindowTitles("javaw.exe", "java.exe") {
-				if minecraftWindow(t) {
+				if proc.MinecraftTitle(t) {
 					o.pcFound = javaMinecraft
 					break
 				}
@@ -252,25 +252,6 @@ func (o *Orchestrator) pcGame(list map[string]string) (string, bool) {
 // javaMinecraft is the name a Java Minecraft window gets (the same one the
 // site's list gives Bedrock's exe, so glow.moe takes it).
 const javaMinecraft = "Minecraft"
-
-// minecraftWindow: the game's own window ("Minecraft 1.21.4", "Minecraft*
-// 1.21.4 - Multiplayer") or one of the clients people play it in. The
-// launcher ("Minecraft Launcher") is not the game.
-func minecraftWindow(title string) bool {
-	t := strings.ToLower(strings.TrimSpace(title))
-	if strings.HasPrefix(t, "minecraft launcher") {
-		return false
-	}
-	if strings.HasPrefix(t, "minecraft") {
-		return true
-	}
-	for _, c := range []string{"lunar client", "badlion minecraft client", "feather client", "labymod"} {
-		if strings.HasPrefix(t, c) {
-			return true
-		}
-	}
-	return false
-}
 
 // onSplitcraft: the SplitCraft plugin says this player is on the server. That
 // beats a plain "Minecraft" seen on the PC, whose card says much less.

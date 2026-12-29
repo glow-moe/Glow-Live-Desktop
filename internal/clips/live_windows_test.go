@@ -22,7 +22,7 @@ func TestLiveBuffer(t *testing.T) {
 	saved := make(chan Clip, 1)
 	m.OnSaved(func(c Clip) { saved <- c })
 	m.Allow(true)
-	m.SetSettings(Settings{On: true, Before: 6, After: 3, Audio: true, Dir: dir})
+	m.SetSettings(Settings{On: true, Before: 6, After: 3, Audio: true, Dir: dir, ScreenGames: []string{"league"}})
 	m.Game("league", true)
 	var st State
 	for i := 0; i < 60; i++ {

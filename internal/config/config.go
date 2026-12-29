@@ -111,6 +111,9 @@ type Config struct {
 	// them ("league", "Contagion"). Both this PC's own.
 	ClipsQuality  string   `json:"clipsQuality,omitempty"`
 	ClipsOffGames []string `json:"clipsOffGames,omitempty"`
+	// ClipsScreenGames: games whose whole screen the member lets clips record,
+	// since their window alone can't be. This PC's own.
+	ClipsScreenGames []string `json:"clipsScreenGames,omitempty"`
 	// Shows is "What shows up" (name masking, the stream delay, what the
 	// profile shows): kept here since 27.1, the app's own copy and the one it
 	// reads (Sam 12-15). glow.moe keeps a copy as the cloud save, and uses

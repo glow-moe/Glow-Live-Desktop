@@ -240,6 +240,9 @@ func (m *Manager) SetSite(site func() SiteCall, onAuto func(Clip)) {
 func (m *Manager) watchFocus(rec recorder) {
 	t := time.NewTicker(focusEvery)
 	defer t.Stop()
+	m.mu.Lock()
+	w := &windowWatch{win: m.win, target: m.target, began: time.Now()}
+	m.mu.Unlock()
 	for range t.C {
 		m.mu.Lock()
 		if m.rec != rec {
@@ -247,6 +250,7 @@ func (m *Manager) watchFocus(rec recorder) {
 			return
 		}
 		m.mu.Unlock()
+		m.watchWindow(rec, w)
 		pid, full := sampleFocus()
 		m.mu.Lock()
 		m.focus = append(m.focus, focusSample{at: time.Now(), pid: pid, full: full})

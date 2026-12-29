@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
+	"github.com/glow-moe/glow-collector/internal/proc"
 )
 
 const (
@@ -75,6 +76,9 @@ type Settings struct {
 	// OffGames: games nothing records in (Sam 12-15), each as a clip names
 	// its game ("league", or a Steam game's own name, "Contagion").
 	OffGames []string
+	// ScreenGames: games whose window can't be recorded and whose whole screen
+	// the member said is fine (window.go), named like OffGames.
+	ScreenGames []string
 }
 
 // Under this much free on the clips drive (or temp, where the buffer is),
@@ -187,6 +191,10 @@ type State struct {
 	ClipGame string `json:"clipGame"`
 	Off      bool   `json:"off"`
 	DiskLow  bool   `json:"diskLow"`
+	// Unable: this game's window can't be recorded, so nothing is. Screen: the
+	// member lets this game's whole screen be recorded (window.go).
+	Unable bool `json:"unable"`
+	Screen bool `json:"screen"`
 }
 
 // recorder is the running buffer (record_windows.go; other systems have none).
@@ -265,6 +273,13 @@ type Manager struct {
 	onBack         func(titles []string)
 	onAuto         func(Clip)
 	cur            *curMatch // the match on now (matches.go)
+	// The game's window (window.go): which one, what the buffer records of it
+	// (nil: the whole screen), and the game that can't be recorded that way.
+	target proc.Target
+	win    *proc.Window
+	still  int    // tries in a row that gave no picture
+	unable string // clipGameLocked it was said for
+	black  string // the same, its window recorded black
 }
 
 // New makes a manager; nothing records until Allow, the setting and a game.
@@ -353,6 +368,14 @@ func (m *Manager) SetSettings(s Settings) {
 		}
 	}
 	m.set = s
+	// The whole screen allowed or not any more: the buffer changes over.
+	if m.rec != nil && m.live && (m.win == nil) != m.screenOKLocked() && m.pending == nil && m.saving == 0 {
+		m.rec.stop()
+		m.rec, m.retryAt = nil, time.Time{}
+	}
+	if m.unable != "" && m.screenOKLocked() {
+		m.retryAt = time.Time{}
+	}
 	m.mu.Unlock()
 	m.apply()
 }
@@ -624,6 +647,16 @@ func (m *Manager) apply() {
 	if m.rec != nil && !m.rec.alive() {
 		// ffmpeg went away (the game took the GPU, a driver reset): note it and
 		// try again in a bit.
+		if m.win != nil {
+			if _, open := proc.WindowNow(m.win.HWND); !open {
+				// The game closed its window (it quit, or changed how it draws).
+				applog.Printf("clips: buffer off, the game's window closed")
+				m.rec.stop()
+				m.rec = nil
+				m.retryAt = time.Now().Add(windowRetry)
+				return
+			}
+		}
 		if e := m.rec.errText(); e != "" {
 			m.lastErr = e
 		}
@@ -654,6 +687,7 @@ func (m *Manager) apply() {
 	}
 	if m.rec == nil {
 		m.noted = "" // the game is over: the next one gets its note
+		m.unable, m.black, m.still = "", "", 0
 		return
 	}
 	if m.stopAt.IsZero() {
@@ -678,6 +712,11 @@ func (m *Manager) startLocked() {
 		m.retryAt = time.Now().Add(time.Minute)
 		return
 	}
+	screen, target := m.screenOKLocked(), m.target
+	game := m.clipGameLocked()
+	if !screen && m.black == game {
+		return // its window is black: nothing to try again until the member says so
+	}
 	m.starting = true
 	prefer, audio, quality := m.encName, soundPick{game: m.set.Audio, out: m.set.Out, mic: m.set.Mic}, m.set.Quality
 	if m.guard.mute {
@@ -691,9 +730,42 @@ func (m *Manager) startLocked() {
 		skip[k] = true
 	}
 	go func() {
-		rec, err := startRecorder(ff, prefer, skip, audio, quality)
+		var win *proc.Window
+		if !screen {
+			w, ok := proc.GameWindow(target)
+			if !ok || w.Min {
+				// No window yet, or it's minimized: nothing to record. Quietly
+				// again in a moment.
+				m.mu.Lock()
+				m.starting = false
+				m.retryAt = time.Now().Add(windowRetry)
+				m.mu.Unlock()
+				return
+			}
+			win = &w
+		}
+		rec, err := startRecorder(ff, prefer, skip, audio, quality, win)
 		m.mu.Lock()
 		m.starting = false
+		if err != nil && win != nil && !isLocked(err) && m.live {
+			// Only this window: never the whole screen instead without a yes.
+			m.retryAt = time.Now().Add(windowRetry)
+			if errors.Is(err, errStill) {
+				if pid, _ := sampleFocus(); pid == win.PID {
+					m.still++ // in front and still nothing
+				}
+				if m.still < stillTries {
+					m.mu.Unlock()
+					return
+				}
+			}
+			if _, open := proc.WindowNow(win.HWND); open {
+				m.retryAt = time.Now().Add(time.Minute)
+				m.unableLocked(err.Error())
+			}
+			m.mu.Unlock()
+			return
+		}
 		if err != nil {
 			m.lastErr = err.Error()
 			m.retryAt = time.Now().Add(time.Minute)
@@ -707,7 +779,8 @@ func (m *Manager) startLocked() {
 			rec.stop()
 			return
 		}
-		m.rec, m.recAt = rec, time.Now()
+		m.rec, m.recAt, m.win = rec, time.Now(), win
+		m.unable, m.still = "", 0
 		m.focus = nil
 		// Once a game, not each time the recorder has to start again.
 		if g := m.clipGameLocked(); m.set.Toast && m.noted != g {
@@ -715,6 +788,9 @@ func (m *Manager) startLocked() {
 			go showToast(recordingNote(m.game, m.clipGameLocked(), m.hotkey))
 		}
 		go m.watchFocus(rec)
+		if win != nil {
+			go m.watchBlack(rec, *win)
+		}
 		m.encName = rec.encoder()
 		m.lastErr = ""
 		if m.guard.mute {
@@ -724,9 +800,13 @@ func (m *Manager) startLocked() {
 		} else if (audio.game || audio.mic != "") && !rec.audio() {
 			m.lastErr = "Recording without sound: this PC's sound couldn't be recorded"
 		}
-		game := m.game
+		key := m.game
 		m.mu.Unlock()
-		applog.Printf("clips: buffer on (%s, audio %v) for %s", rec.encoder(), rec.audio(), game)
+		what := "whole screen"
+		if win != nil {
+			what = fmt.Sprintf("window %dx%d", win.W, win.H)
+		}
+		applog.Printf("clips: buffer on (%s, audio %v, %s) for %s", rec.encoder(), rec.audio(), what, key)
 	}()
 }
 
@@ -816,6 +896,7 @@ func (m *Manager) State() State {
 	}
 	if Recordable(m.game) {
 		s.ClipGame, s.Off = m.clipGameLocked(), m.offLocked()
+		s.Unable, s.Screen = m.live && m.unable != "" && m.unable == s.ClipGame, m.screenOKLocked()
 	}
 	s.FFmpeg = s.Supported && FindFFmpeg() != ""
 	if m.rec != nil && m.rec.alive() {
@@ -949,7 +1030,9 @@ func FindFFmpeg() string {
 			return p
 		}
 	}
-	if p, err := exec.LookPath("ffmpeg"); err == nil {
+	// Someone's own ffmpeg only when it can record a window; else the app gets
+	// the one it knows (getffmpeg.go).
+	if p, err := exec.LookPath("ffmpeg"); err == nil && grabsWindows(p) {
 		return p
 	}
 	return ""
@@ -988,19 +1071,20 @@ func pickSegments(files []segFile, from, to time.Time) (picked []segFile, start 
 		return nil, time.Time{}, false
 	}
 	n := len(files)
+	ends := pieceEnds(files)
 	newestStart := files[n-1].mod.Add(-segSeconds * time.Second)
 	if n > 1 {
-		newestStart = files[n-2].mod
+		newestStart = ends[n-2]
 	}
 	if newestStart.Before(to) {
 		return nil, time.Time{}, false // the piece holding the end is still open
 	}
 	for i := 0; i < n-1; i++ {
-		begin := files[i].mod.Add(-segSeconds * time.Second)
+		begin := ends[i].Add(-segSeconds * time.Second)
 		if i > 0 {
-			begin = files[i-1].mod
+			begin = ends[i-1]
 		}
-		if files[i].mod.After(from) && begin.Before(to) {
+		if ends[i].After(from) && begin.Before(to) {
 			if len(picked) == 0 {
 				start = begin
 			}
@@ -1008,6 +1092,21 @@ func pickSegments(files []segFile, from, to time.Time) (picked []segFile, start 
 		}
 	}
 	return picked, start, len(picked) > 0
+}
+
+// pieceEnds is when each piece's picture ends: its file time, except for the
+// ones a window that stood still (minimized) wrote all at once when it moved
+// again. Those are full pieces, so they count back from the one after them.
+func pieceEnds(files []segFile) []time.Time {
+	ends := make([]time.Time, len(files))
+	for i := len(files) - 1; i >= 0; i-- {
+		ends[i] = files[i].mod
+		// The newest is still being written: its time says nothing yet.
+		if i < len(files)-2 && ends[i+1].Sub(ends[i]) < segSeconds*time.Second*95/100 {
+			ends[i] = ends[i+1].Add(-segSeconds * time.Second)
+		}
+	}
+	return ends
 }
 
 type clipMeta struct {
@@ -1032,12 +1131,20 @@ type clipMeta struct {
 func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 	var picked []segFile
 	var start time.Time
-	deadline := time.Now().Add(15 * time.Second)
+	began := time.Now()
+	deadline := began.Add(15 * time.Second)
 	for {
 		var ready bool
 		picked, start, ready = pickSegments(ringFiles(ring), p.first, p.end)
 		if ready {
 			break
+		}
+		if files := ringFiles(ring); len(files) > 1 && time.Since(began) > 3*segSeconds*time.Second && time.Since(files[len(files)-2].mod) > 3*segSeconds*time.Second {
+			// The window stands still (minimized): the open piece won't close, so
+			// the clip ends with the last one that did.
+			if picked, start, ready = pickSegments(files, p.first, files[len(files)-2].mod); ready {
+				break
+			}
 		}
 		if time.Now().After(deadline) {
 			return Clip{}, errors.New("the buffer has nothing for that moment")
@@ -1080,7 +1187,10 @@ func writeClip(ring, dir string, p pendingSave) (Clip, error) {
 		_ = os.Remove(out)
 		return Clip{}, fmt.Errorf("%v: %s", err, lastLine(b))
 	}
-	seconds := picked[len(picked)-1].mod.Sub(start).Seconds()
+	seconds := float64(0)
+	if ends := pieceEnds(picked); len(ends) > 0 {
+		seconds = ends[len(ends)-1].Sub(start).Seconds()
+	}
 	offset := p.at.Sub(start).Seconds()
 	if offset < 0 || offset > seconds {
 		offset = seconds / 2

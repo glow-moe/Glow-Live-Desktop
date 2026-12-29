@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
+	"github.com/glow-moe/glow-collector/internal/proc"
 )
 
 const exeSuffix = ".exe"
@@ -84,7 +85,7 @@ var encoders = []encoder{
 	// No GPU encoder: 720p30 on the CPU, on at most 4 threads with the
 	// superfast preset (measured 12-15 on a real clip: about a third less
 	// than veryfast, and ultrafast looked too rough for little more).
-	{name: cpuEncoder, filter: ",hwdownload,format=bgra,scale=1280:-2:flags=fast_bilinear", fps: 30, args: []string{"-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "4"}},
+	{name: cpuEncoder, filter: ",hwdownload,format=bgra,scale='trunc(min(1280,iw)/2)*2':-2:flags=fast_bilinear", fps: 30, args: []string{"-c:v", "libx264", "-preset", "superfast", "-crf", "24", "-g", "60", "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "4"}},
 }
 
 // withQuality is e at the member's pick (Settings.Quality): "" keeps the
@@ -119,14 +120,20 @@ func withQuality(e encoder, q string) encoder {
 	return out
 }
 
-func (e encoder) grab() string {
+// grab is the picture going in: the game's window, or (win nil) the whole
+// main screen. Even sizes, which the encoders want; a window that changes size
+// is fitted into the first one until the buffer follows (watchWindow).
+func (e encoder) grab(win *proc.Window) string {
+	if win != nil {
+		return fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=0:width=-2:height=-2:resize_mode=scale_aspect%s[v]", win.HWND, e.fps, e.filter)
+	}
 	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
 }
 
 // probe runs the encoder on a few real frames: the only sure way to know a
 // driver takes it.
-func probe(ff string, e encoder) error {
-	args := []string{"-hide_banner", "-loglevel", "warning", "-filter_complex", e.grab(), "-map", "[v]", "-frames:v", "8"}
+func probe(ff string, e encoder, win *proc.Window) error {
+	args := []string{"-hide_banner", "-loglevel", "warning", "-filter_complex", e.grab(win), "-map", "[v]", "-frames:v", "8"}
 	args = append(args, e.args...)
 	args = append(args, "-f", "null", "-")
 	cmd := exec.Command(ff, args...)
@@ -146,6 +153,9 @@ func probe(ff string, e encoder) error {
 		return nil
 	case <-time.After(8 * time.Second):
 		_ = cmd.Process.Kill()
+		if win != nil {
+			return errStill
+		}
 		return fmt.Errorf("%s: timed out", e.name)
 	}
 }
@@ -191,7 +201,7 @@ func probeSound(ff, format string, rate, channels int) error {
 func firstProblem(b []byte) string {
 	for _, l := range strings.Split(string(b), "\n") {
 		low := strings.ToLower(l)
-		if strings.Contains(low, "mfx session") || strings.Contains(low, "parsed_hwmap") || strings.Contains(low, "denied") || strings.Contains(low, "ddagrab") || strings.Contains(low, "cannot load") || strings.Contains(low, "no capable devices") || strings.Contains(low, "not supported") {
+		if strings.Contains(low, "mfx session") || strings.Contains(low, "parsed_hwmap") || strings.Contains(low, "denied") || strings.Contains(low, "ddagrab") || strings.Contains(low, "gfxcapture") || strings.Contains(low, "cannot load") || strings.Contains(low, "no capable devices") || strings.Contains(low, "not supported") {
 			return strings.TrimSpace(l)
 		}
 	}
@@ -272,7 +282,7 @@ func (t tailWriter) Write(p []byte) (int, error) {
 
 // startRecorder starts the buffer with the first encoder that takes a few
 // frames, prefer first. skip are the ones that crashed here (crashGuard).
-func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, quality string) (recorder, error) {
+func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, quality string, win *proc.Window) (recorder, error) {
 	var enc *encoder
 	var errs []string
 	order := make([]encoder, 0, len(encoders))
@@ -289,7 +299,10 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 		}
 	}
 	for i := range order {
-		if err := probe(ff, order[i]); err != nil {
+		if err := probe(ff, order[i], win); err != nil {
+			if errors.Is(err, errStill) {
+				return nil, err // no encoder gets a picture out of it
+			}
 			errs = append(errs, err.Error())
 			continue
 		}
@@ -301,7 +314,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 		if strings.Contains(strings.ToLower(all), "access denied") {
 			// The lock screen, a sign-in or UAC prompt: Windows keeps those out
 			// of screen capture. It's tried again in a minute.
-			return nil, errors.New("Windows isn't letting the screen be recorded right now (locked or on a sign-in screen)")
+			return nil, errLocked
 		}
 		return nil, errors.New("This PC's screen couldn't be recorded (" + all + ")")
 	}
@@ -341,7 +354,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	if snd != nil {
 		args = append(args, soundIn(snd.format, snd.rate, snd.channels)...)
 	}
-	args = append(args, "-filter_complex", enc.grab(), "-map", "[v]")
+	args = append(args, "-filter_complex", enc.grab(win), "-map", "[v]")
 	if snd != nil {
 		args = append(args, "-map", "0:a")
 	}

@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/glow-moe/glow-collector/internal/proc"
 )
 
 const exeSuffix = ""
@@ -22,7 +24,7 @@ func DefaultDir() string {
 
 func hideWindow(*exec.Cmd) {}
 
-func startRecorder(string, string, map[string]bool, soundPick, string) (recorder, error) {
+func startRecorder(string, string, map[string]bool, soundPick, string, *proc.Window) (recorder, error) {
 	return nil, errors.New("clips record on Windows only")
 }
 

@@ -29,7 +29,7 @@ func clipSettings(c config.Config) clips.Settings {
 	return clips.Settings{On: c.ClipsOn && c.ClipsConsent, Before: c.ClipsBefore, After: c.ClipsAfter, Audio: c.ClipsAudio, Hotkey: c.ClipsHotkey && c.ClipsConsent, Dir: c.ClipsDir,
 		AutoPost: c.ClipsAutoPost && c.ClipsConsent && c.ClipsRulesAt > 0, AutoPerDay: c.ClipsAutoPerDay, AutoPublish: c.ClipsAutoPublish, Key: c.ClipsKey, KeySec: c.ClipsKeySec, Out: c.ClipsOut, Mic: c.ClipsMic,
 		MaxGB: c.ClipsMaxGB, Sound: c.ClipsSound, Shots: c.ClipsShots && c.ClipsConsent, ShotKey: c.ClipsShotKey, Toast: c.ClipsToast, Kills: c.ClipsKills,
-		Quality: c.ClipsQuality, OffGames: c.ClipsOffGames}
+		Quality: c.ClipsQuality, OffGames: c.ClipsOffGames, ScreenGames: c.ClipsScreenGames}
 }
 
 func (s *Server) wireClips() {
@@ -39,6 +39,7 @@ func (s *Server) wireClips() {
 	s.orch.OnStatus(func(st orchestrator.Status) {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)
+		s.clips.SetTarget(st.Target)
 		s.clips.Follow(s.orch.ClipsAllowed(), st.Game, st.GameName, st.InGame && !st.Hidden)
 		s.clips.FollowMatch(s.orch.Match())
 		s.leagueHistory(st.Game, st.InGame)
