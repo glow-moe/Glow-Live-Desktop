@@ -119,6 +119,17 @@ type windowWatch struct {
 	lastH   int
 }
 
+// sameSize: the window is as big as the recorded one, give or take sizeSlack.
+// VALORANT goes from 1080 to 1079 pixels and back when the member looks at
+// another window; the capture scales to its own size anyway, and starting over
+// would lose the seconds before.
+func sameSize(a, b proc.Window) bool {
+	near := func(x, y int) bool { return x-y <= sizeSlack && y-x <= sizeSlack }
+	return near(a.W, b.W) && near(a.H, b.H)
+}
+
+const sizeSlack = 2
+
 // step says why the buffer should stop, "" while it's fine.
 func (w *windowWatch) step(now proc.Window, open bool, piece, at time.Time) string {
 	if !open {
@@ -135,7 +146,7 @@ func (w *windowWatch) step(now proc.Window, open bool, piece, at time.Time) stri
 		return ""
 	}
 	w.minAt = time.Time{}
-	if now.W == w.win.W && now.H == w.win.H {
+	if sameSize(now, *w.win) {
 		w.resized = 0
 	} else {
 		if now.W != w.lastW || now.H != w.lastH {

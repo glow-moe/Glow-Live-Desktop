@@ -50,6 +50,20 @@ func TestWindowWatch(t *testing.T) {
 		t.Fatal("never followed the new size")
 	}
 
+	// VALORANT loses a pixel when it isn't in front: the same buffer goes on.
+	w = start()
+	thin := game
+	thin.H--
+	for s := 1; s < 30; s++ {
+		if why := w.step(thin, true, at(s), at(s)); why != "" {
+			t.Fatalf("restarted for a pixel: %s", why)
+		}
+	}
+	thin.H = game.H - 3
+	if w.step(thin, true, at(30), at(30)) == "" && w.step(thin, true, at(31), at(31)) == "" && w.step(thin, true, at(32), at(32)) == "" {
+		t.Fatal("missed a real change")
+	}
+
 	// Open but not drawing.
 	w = start()
 	if w.step(game, true, time.Time{}, at(100)) != "" || w.step(game, true, time.Time{}, at(121)) == "" {
