@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/glow-moe/glow-collector/internal/gui"
+	"github.com/glow-moe/glow-collector/internal/lang"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
 )
 
@@ -144,7 +145,7 @@ func watchTray(srv *gui.Server, apply func(fn func())) {
 	trayMu.Unlock()
 	go func() {
 		type view struct {
-			line                              string
+			line, lang                        string
 			alert, hidden, inGame, profHidden bool
 		}
 		var last view
@@ -157,7 +158,7 @@ func watchTray(srv *gui.Server, apply func(fn func())) {
 			trayProfile = info.ProfileURL
 			trayMu.Unlock()
 			line, alert := trayLine(info, time.Now())
-			v := view{line, alert, info.Status.DiscordHidden, info.Status.InGame, info.Status.ProfileHidden}
+			v := view{line, lang.Code(), alert, info.Status.DiscordHidden, info.Status.InGame, info.Status.ProfileHidden}
 			if !first && v == last {
 				continue
 			}

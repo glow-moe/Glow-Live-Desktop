@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/glow-moe/glow-collector/internal/lang"
 )
 
 // The note on screen while playing (Sam 12-15): "Recording" when the buffer
@@ -109,7 +111,7 @@ var toast struct {
 func showToast(title, line string) {
 	toast.once.Do(startToast)
 	toast.mu.Lock()
-	toast.title, toast.line = title, line
+	toast.title, toast.line = lang.T(title), lang.T(line)
 	h := toast.hwnd
 	toast.mu.Unlock()
 	if h != 0 {

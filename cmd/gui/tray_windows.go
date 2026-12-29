@@ -40,6 +40,9 @@ static int g_inGame = 0;
 // Kept off the glow.moe profile for now (its own hide, apart from Discord).
 static int g_profHidden = 0;
 static HWND g_trayHwnd = NULL;
+// The menu's words, in the order of trayMenu below (glow_menu_text sets them).
+static wchar_t g_menu[8][96];
+static void glow_menu_text(int i, const wchar_t *s) { lstrcpynW(g_menu[i], s, 96); }
 
 // Original webview window procedure, so unhandled messages still reach it.
 static WNDPROC g_orig = NULL;
@@ -289,19 +292,19 @@ static LRESULT CALLBACK glow_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             HMENU menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING | MF_GRAYED, GLOW_ID_STATUS, g_status);
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-            AppendMenuW(menu, MF_STRING, GLOW_ID_OPEN, L"Open glow L!VE");
-            AppendMenuW(menu, MF_STRING | (g_hasProfile ? 0 : MF_GRAYED), GLOW_ID_PROFILE, L"Open my profile");
+            AppendMenuW(menu, MF_STRING, GLOW_ID_OPEN, g_menu[0]);
+            AppendMenuW(menu, MF_STRING | (g_hasProfile ? 0 : MF_GRAYED), GLOW_ID_PROFILE, g_menu[1]);
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
             if (g_dcHidden) {
-                AppendMenuW(menu, MF_STRING, GLOW_ID_SHOW_DC, L"Show on Discord again");
+                AppendMenuW(menu, MF_STRING, GLOW_ID_SHOW_DC, g_menu[2]);
             } else {
-                AppendMenuW(menu, MF_STRING, GLOW_ID_HIDE_HOUR, L"Hide on Discord for 1 hour");
-                AppendMenuW(menu, MF_STRING | (g_inGame ? 0 : MF_GRAYED), GLOW_ID_HIDE_GAME, L"Hide on Discord until I leave this game");
+                AppendMenuW(menu, MF_STRING, GLOW_ID_HIDE_HOUR, g_menu[3]);
+                AppendMenuW(menu, MF_STRING | (g_inGame ? 0 : MF_GRAYED), GLOW_ID_HIDE_GAME, g_menu[4]);
             }
             AppendMenuW(menu, MF_STRING, g_profHidden ? GLOW_ID_SHOW_PROF : GLOW_ID_HIDE_PROF,
-                g_profHidden ? L"Show on my profile again" : L"Hide from my profile for 1 hour");
+                g_profHidden ? g_menu[5] : g_menu[6]);
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-            AppendMenuW(menu, MF_STRING, GLOW_ID_QUIT, L"Quit");
+            AppendMenuW(menu, MF_STRING, GLOW_ID_QUIT, g_menu[7]);
             // Required so the menu dismisses on click-away.
             SetForegroundWindow(hwnd);
             TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
@@ -427,6 +430,8 @@ import "C"
 import (
 	"syscall"
 	"unsafe"
+
+	"github.com/glow-moe/glow-collector/internal/lang"
 )
 
 // centerWindow puts the window in the middle of the screen (the Clips gallery).
@@ -438,6 +443,7 @@ func centerWindow(win unsafe.Pointer) {
 // (with a one-time "still running" balloon) instead of quitting. Right-click
 // the tray icon to actually quit. It also assigns the embedded app icon.
 func enableCloseToTray(win unsafe.Pointer) {
+	trayWords()
 	C.glow_enable_tray(win)
 }
 
@@ -502,13 +508,35 @@ func trayNotify(title, text string) {
 	C.glow_notify((*C.wchar_t)(unsafe.Pointer(t)), (*C.wchar_t)(unsafe.Pointer(x)))
 }
 
+// trayMenu is the menu's words, in the order the C side numbers them.
+var trayMenu = [...]string{
+	"Open glow L!VE",
+	"Open my profile",
+	"Show on Discord again",
+	"Hide on Discord for 1 hour",
+	"Hide on Discord until I leave this game",
+	"Show on my profile again",
+	"Hide from my profile for 1 hour",
+	"Quit",
+}
+
+// trayWords puts the menu in the app's language.
+func trayWords() {
+	for i, t := range trayMenu {
+		if w, err := syscall.UTF16PtrFromString(lang.T(t)); err == nil {
+			C.glow_menu_text(C.int(i), (*C.wchar_t)(unsafe.Pointer(w)))
+		}
+	}
+}
+
 // trayUpdate pushes the status line, tooltip and alert state to the tray.
 // Runs on the GUI thread (see watchTray).
 func trayUpdate(line string, alert, hasProfile, dcHidden, inGame, profHidden bool) {
-	w, err := syscall.UTF16PtrFromString("glow L!VE · " + line)
+	w, err := syscall.UTF16PtrFromString("glow L!VE · " + lang.T(line))
 	if err != nil {
 		return
 	}
+	trayWords()
 	b := func(v bool) C.int {
 		if v {
 			return 1

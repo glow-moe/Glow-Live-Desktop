@@ -14,6 +14,7 @@ import (
 	"github.com/glow-moe/glow-collector/internal/applog"
 	"github.com/glow-moe/glow-collector/internal/clips"
 	"github.com/glow-moe/glow-collector/internal/config"
+	"github.com/glow-moe/glow-collector/internal/lang"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
 	"github.com/glow-moe/glow-collector/internal/pair"
 )
@@ -109,7 +110,7 @@ func (s *Server) wireClips() {
 // SetNotify registers the tray notice (main wires it on Windows).
 func (s *Server) SetNotify(fn func(title, text string)) {
 	s.mu.Lock()
-	s.notify = fn
+	s.notify = func(title, text string) { fn(lang.T(title), lang.T(text)) }
 	s.mu.Unlock()
 }
 

@@ -126,6 +126,9 @@ type Config struct {
 	// Theme is the window's look: "" (light, the default), "dark", or
 	// "system" to match Windows.
 	Theme string `json:"theme,omitempty"`
+	// Lang is the app's language, "" for the PC's own (internal/lang). Kept on
+	// this PC: another one may speak another language.
+	Lang string `json:"lang,omitempty"`
 	// CloudAt is when the app settings here were last the account's copy on
 	// glow.moe (cloud save, unix ms): the newer side wins.
 	CloudAt int64 `json:"cloudAt,omitempty"`

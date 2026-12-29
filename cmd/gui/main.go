@@ -21,6 +21,7 @@ import (
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/gui"
 	"github.com/glow-moe/glow-collector/internal/install"
+	"github.com/glow-moe/glow-collector/internal/lang"
 	"github.com/glow-moe/glow-collector/internal/pair"
 	"github.com/glow-moe/glow-collector/internal/single"
 )
@@ -145,6 +146,7 @@ func main() {
 	install.Register(version)
 
 	cfg, _ := config.Load()
+	lang.Use(lang.Pick(cfg.Lang, lang.System()))
 	// Keep the OS autostart entry in sync with the setting: writes it on first
 	// run (AutoStart defaults on now, so the app launches with the computer),
 	// removes it if the user turns it off. Best-effort.

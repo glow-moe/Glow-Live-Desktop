@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"github.com/glow-moe/glow-collector/internal/clips"
 	"github.com/glow-moe/glow-collector/internal/config"
 	"github.com/glow-moe/glow-collector/internal/install"
+	"github.com/glow-moe/glow-collector/internal/lang"
 	"github.com/glow-moe/glow-collector/internal/orchestrator"
 	"github.com/glow-moe/glow-collector/internal/pair"
 	"github.com/glow-moe/glow-collector/internal/poster"
@@ -513,6 +515,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(webFS, "web")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.HandleFunc("/lang.js", s.hLang)
 	mux.HandleFunc("/api/status", s.hStatus)
 	mux.HandleFunc("/api/config", s.hConfig)
 	mux.HandleFunc("/api/link", s.hLink)
@@ -558,6 +561,24 @@ func (s *Server) hOpenSettings(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	openURL(base + "/dashboard/live")
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// hLang is the window's words in the member's language and the script that puts
+// them in (web/i18n.js).
+func (s *Server) hLang(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	setting := s.cfg.Lang
+	s.mu.Unlock()
+	code := lang.Code()
+	b, err := json.Marshal(map[string]any{"code": code, "setting": setting, "names": lang.Names, "table": lang.Table(code)})
+	js, jsErr := webFS.ReadFile("web/i18n.js")
+	if err != nil || jsErr != nil {
+		http.Error(w, "no language", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = fmt.Fprintf(w, "window.GLOW_LANG = %s;\n%s", b, js)
 }
 
 // hOpenProfile opens the member's glow.moe page (the name on the main screen).
@@ -737,6 +758,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 			ClipsAutoPerDay    *int    `json:"clipsAutoPerDay"`
 			ClipsAutoPublish   *bool   `json:"clipsAutoPublish"`
 			Theme              *string `json:"theme"`
+			Lang               *string `json:"lang"`
 			ClipsKey           *string `json:"clipsKey"`
 			ClipsKeySec        *int    `json:"clipsKeySec"`
 			ClipsOut           *string `json:"clipsOut"`
@@ -832,6 +854,10 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Theme != nil && (*body.Theme == "" || *body.Theme == "dark" || *body.Theme == "system") {
 			s.cfg.Theme = *body.Theme
+		}
+		if body.Lang != nil && (*body.Lang == "" || lang.Table(*body.Lang) != nil || *body.Lang == "en") {
+			s.cfg.Lang = *body.Lang
+			lang.Use(lang.Pick(s.cfg.Lang, lang.System()))
 		}
 		if body.ClipsKey != nil {
 			if _, _, name, ok := clips.ParseKey(*body.ClipsKey); ok {

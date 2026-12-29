@@ -11,6 +11,8 @@
         if (t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
       } catch {}
     </script>
+    <!-- The member's language (i18n.js), before anything draws. -->
+    <script src="/lang.js"></script>
     <style>
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
@@ -765,6 +767,10 @@
             <div class="srow">
               <span class="st"><b>Theme</b><small>Light, dark, or the same as Windows</small></span>
               <select class="sel" id="theme-sel"><option value="">Light</option><option value="dark">Dark</option><option value="system">Match Windows</option></select>
+            </div>
+            <div class="srow">
+              <span class="st"><b>Language</b><small>The app's language. Notes and the tray menu follow it too.</small></span>
+              <select class="sel" id="lang-sel"><option value="">Match Windows</option></select>
             </div>
             <label class="srow">
               <span class="st"><b>Start with the computer</b><small>It opens when you sign in to Windows</small></span>
@@ -2268,6 +2274,14 @@
         $("theme-sel").value = theme;
         applyTheme();
       });
+      // The app's language: every text is set again, so the page starts over.
+      const lang = window.GLOW_LANG || { names: [], setting: "" };
+      for (const n of lang.names) $("lang-sel").append(Object.assign(document.createElement("option"), { value: n.code, textContent: n.label }));
+      $("lang-sel").value = lang.setting;
+      $("lang-sel").onchange = async () => {
+        await api("config", { lang: $("lang-sel").value });
+        location.reload();
+      };
       $("theme-sel").onchange = () => {
         theme = $("theme-sel").value;
         localStorage.setItem("theme", theme);
