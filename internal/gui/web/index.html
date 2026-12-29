@@ -37,10 +37,15 @@
         padding: 2px 7px; border-radius: 6px;
       }
       .ver {
-        margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: 0.03em;
+        font-size: 10px; font-weight: 800; letter-spacing: 0.03em;
         color: #a24fc0; background: #f6e4f7; border: 1px solid #eccbee;
         padding: 2px 9px; border-radius: 999px;
       }
+      /* The language, one click from the first screen: the real list sits on the pill, unseen. */
+      .langpill { position: relative; margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; }
+      .langpill:hover { border-color: #d9a6ef; }
+      .langpill:focus-within { outline: 2px solid #b06fe0; outline-offset: 1px; }
+      .langpill .sel { position: absolute; inset: 0; width: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
       .card {
         background: #fff; border: 1px solid #f3d9ef; border-radius: 16px;
         padding: 16px; box-shadow: 0 8px 24px -14px rgba(155, 92, 255, 0.4);
@@ -431,6 +436,11 @@
     <div class="head">
       <span class="logo">glow</span>
       <span class="live">L!VE</span>
+      <span class="ver langpill" title="Language">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M2.5 12h19M12 2.5c3 3 3.8 6 3.8 9.5s-.8 6.5-3.8 9.5c-3-3-3.8-6-3.8-9.5s.8-6.5 3.8-9.5z" /></svg>
+        <span id="lang-code">EN</span>
+        <select class="sel" id="lang-top" aria-label="Language"><option value="">Match Windows</option></select>
+      </span>
       <span class="ver" id="ver">Dev Build</span>
     </div>
 
@@ -2286,12 +2296,15 @@
       });
       // The app's language: every text is set again, so the page starts over.
       const lang = window.GLOW_LANG || { names: [], setting: "" };
-      for (const n of lang.names) $("lang-sel").append(Object.assign(document.createElement("option"), { value: n.code, textContent: n.label + (n.machine ? " *" : "") }));
-      $("lang-sel").value = lang.setting;
-      $("lang-sel").onchange = async () => {
-        await api("config", { lang: $("lang-sel").value });
-        location.reload();
-      };
+      $("lang-code").textContent = (lang.code || "en").split("-")[0].toUpperCase();
+      for (const sel of [$("lang-top"), $("lang-sel")]) {
+        for (const n of lang.names) sel.append(Object.assign(document.createElement("option"), { value: n.code, textContent: n.label + (n.machine ? " *" : "") }));
+        sel.value = lang.setting;
+        sel.onchange = async () => {
+          await api("config", { lang: sel.value });
+          location.reload();
+        };
+      }
       $("theme-sel").onchange = () => {
         theme = $("theme-sel").value;
         localStorage.setItem("theme", theme);
