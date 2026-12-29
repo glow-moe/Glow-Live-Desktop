@@ -79,7 +79,7 @@ func (m *Manager) Shot() bool {
 		return false
 	}
 	m.shooting = true
-	game, source, dir, sound, maxBytes := m.clipGameLocked(), m.game, m.libraryDirLocked(), m.set.Sound, int64(m.set.MaxGB)<<30
+	game, source, dir, sound, maxBytes := m.clipNameLocked(), m.game, m.libraryDirLocked(), m.set.Sound, int64(m.set.MaxGB)<<30
 	m.mu.Unlock()
 	if sound {
 		go shotSound()

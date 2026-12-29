@@ -92,8 +92,8 @@ func momentScore(title string) int {
 	switch {
 	case strings.HasPrefix(t, "PENTA"), strings.HasPrefix(t, "VICTORY ROYALE"), strings.HasPrefix(t, "RAMPAGE"):
 		return 100
-	case strings.HasPrefix(t, "VICTORY"), strings.HasPrefix(t, "ACHIEVEMENT"):
-		// A win or an achievement (before the rest: an achievement's own name
+	case strings.HasPrefix(t, "VICTORY"), strings.HasPrefix(t, "ACHIEVEMENT"), strings.HasPrefix(t, "BADGE: "):
+		// A win, an achievement or a Roblox badge (before the rest: an achievement's own name
 		// can say "steal" or "ace"): kept on the PC, never auto-posted.
 		return 40
 	case strings.HasPrefix(t, "BEYOND GODLIKE"): // Dota: ten kills without dying
@@ -142,6 +142,8 @@ func momentKind(title string) string {
 		return "win"
 	case strings.HasPrefix(t, "ACHIEVEMENT"):
 		return "achievement"
+	case strings.HasPrefix(t, "BADGE: "):
+		return "badge"
 	case strings.HasPrefix(t, "BEYOND GODLIKE"):
 		return "godlike"
 	case strings.HasPrefix(t, "ACE ON"):

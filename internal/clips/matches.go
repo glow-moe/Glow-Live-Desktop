@@ -128,7 +128,7 @@ type curMatch struct {
 func (m *Manager) FollowMatch(info MatchInfo) {
 	now := time.Now()
 	m.mu.Lock()
-	dir, game := m.libraryDirLocked(), m.clipGameLocked()
+	dir, game := m.libraryDirLocked(), m.clipNameLocked()
 	live := m.live && m.set.On && m.allowed
 	var save []Match
 	end := func() {

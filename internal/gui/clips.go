@@ -36,6 +36,7 @@ func (s *Server) wireClips() {
 	s.clips = clips.New()
 	s.clips.SetSettings(clipSettings(s.cfg))
 	go s.clips.Heartbeat(applog.Printf)
+	go s.followBadges()
 	s.orch.OnStatus(func(st orchestrator.Status) {
 		_, _, shots := s.orch.ClipsParts()
 		s.clips.AllowShots(shots)

@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -23,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/glow-moe/glow-collector/internal/applog"
 	"github.com/glow-moe/glow-collector/internal/proc"
@@ -107,10 +109,11 @@ func (m *Manager) diskLowLocked() bool {
 }
 
 // offLocked: the game being played is one the member turned clips off for.
+// A Roblox game can be off by its own name, or all of Roblox.
 func (m *Manager) offLocked() bool {
-	g := m.clipGameLocked()
+	g, name := m.clipGameLocked(), m.clipNameLocked()
 	for _, o := range m.set.OffGames {
-		if strings.EqualFold(o, g) {
+		if strings.EqualFold(o, g) || strings.EqualFold(o, name) {
 			return true
 		}
 	}
@@ -476,6 +479,45 @@ func (m *Manager) clipGameLocked() string {
 	return m.game
 }
 
+// clipNameLocked is what a clip is filed under: clipGameLocked, but a Roblox
+// game goes by its own name ("Blox Fruits"). The switches (off, whole screen)
+// stay on "roblox": the window is Roblox's in all of them.
+func (m *Manager) clipNameLocked() string {
+	if m.game == "roblox" {
+		if n := experienceName(m.gameName); n != "" && !strings.EqualFold(n, "roblox") {
+			return n
+		}
+	}
+	return m.clipGameLocked()
+}
+
+// experienceName is a Roblox game's name without the update it wears up front
+// and changes every week: "[UPD 12] Blox Fruits" -> "Blox Fruits". The same as
+// glow.moe's cleanGameTitle, minus the emoji.
+func experienceName(s string) string {
+	s = strings.TrimSpace(s)
+	for {
+		cut := strings.TrimLeftFunc(s, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("[(【+$#", r)
+		})
+		m := experienceTag.FindString(cut)
+		if m == "" {
+			s = cut
+			break
+		}
+		s = cut[len(m):]
+	}
+	s = strings.TrimRightFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.So, r) || r == 0xFE0F || r == 0x200D
+	})
+	if n := []rune(s); len(n) > 60 {
+		s = strings.TrimSpace(string(n[:60]))
+	}
+	return s
+}
+
+var experienceTag = regexp.MustCompile(`^(?:\[[^\]]{1,24}\]|\([^)]{1,24}\)|【[^】]{1,24}】)`)
+
 // A win's clip: more of the fight that won it, little of the end screen.
 const (
 	winBefore = 30 * time.Second
@@ -586,7 +628,7 @@ func (m *Manager) save(title string, auto bool, now time.Time) bool {
 			}
 		}
 	}
-	m.pending = &pendingSave{title: title, game: m.clipGameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
+	m.pending = &pendingSave{title: title, game: m.clipNameLocked(), source: m.game, auto: auto, at: now, end: now.Add(after), first: first, small: small, hold: time.Now().Add(holdFor)}
 	go m.finish(m.rec)
 	return true
 }
@@ -799,7 +841,7 @@ func (m *Manager) startLocked() {
 		// Once a game, not each time the recorder has to start again.
 		if g := m.clipGameLocked(); m.set.Toast && m.noted != g {
 			m.noted = g
-			go showToast(recordingNote(m.game, m.clipGameLocked(), m.hotkey))
+			go showToast(recordingNote(m.game, m.clipNameLocked(), m.hotkey))
 		}
 		go m.watchFocus(rec)
 		if win != nil {
@@ -1266,6 +1308,9 @@ func fileGame(p pendingSave) string {
 	g := underscored(safeName(p.game))
 	if g != "" && p.source == "steam" {
 		g += "_Steam"
+	}
+	if g != "" && p.source == "roblox" {
+		g += "_Roblox"
 	}
 	return g
 }
