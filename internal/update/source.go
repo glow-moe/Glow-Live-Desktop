@@ -24,6 +24,7 @@ var holdURL = "https://glow.moe/api/live/release"
 type hostedFile struct {
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`
+	Sig    string `json:"sig"` // the update key's signature (verify.go); Windows files carry their own
 }
 
 type hostedRelease struct {
