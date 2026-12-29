@@ -357,6 +357,9 @@
       .wpanel .srow { background: #fdf8fc; }
       .wtext { font-size: 13px; color: #6b5478; padding: 10px 4px; line-height: 1.55; }
       .popts .potitle { width: 100%; box-sizing: border-box; margin: 6px 0 4px; }
+      .potrow { position: relative; }
+      .popts .potrow .potitle { padding-right: 52px; }
+      .potab { position: absolute; right: 8px; top: calc(50% + 1px); transform: translateY(-50%); border: 1px solid #c9b3dc; border-radius: 6px; background: #f6effb; color: #7a5a96; font: inherit; font-size: 11px; font-weight: 700; padding: 1px 7px; cursor: pointer; }
       .pocover { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
       .pocover .pbtn { padding: 6px 12px; font-size: 12px; }
       .hookrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 4px 10px; }
@@ -1771,8 +1774,31 @@
         const title = el("input", "sel potitle");
         title.maxLength = 60;
         title.autocomplete = "off";
-        title.placeholder = c.title && c.title !== "Clip" && c.title !== "Screenshot" ? c.title : "Give it a title (optional)";
+        const own = c.title && c.title !== "Clip" && c.title !== "Screenshot" ? c.title : "";
+        title.placeholder = own || "Give it a title (optional)";
         title.value = was.title || "";
+        // Tab (or the little key) writes the clip's own name in, to add to it.
+        const titleRow = el("div", "potrow");
+        const tab = el("button", "potab", "Tab");
+        tab.type = "button";
+        tab.tabIndex = -1;
+        tab.title = "Write this title in";
+        const showTab = () => tab.classList.toggle("hide", !own || title.value !== "");
+        const fill = () => {
+          title.value = own.slice(0, title.maxLength - 1) + " ";
+          title.focus();
+          title.setSelectionRange(title.value.length, title.value.length);
+          showTab();
+        };
+        tab.onclick = fill;
+        title.oninput = showTab;
+        title.onkeydown = (e) => {
+          if (e.key !== "Tab" || e.shiftKey || !own || title.value !== "") return;
+          e.preventDefault();
+          fill();
+        };
+        titleRow.append(title, tab);
+        showTab();
         const span = el("span", "pospan");
         const range = (label, val) => {
           const w = el("label", "porange");
@@ -1836,8 +1862,8 @@
         cancel.onclick = () => box.remove();
         const row = el("div", "pacts");
         row.append(go, cancel);
-        if (shot) box.append(head, title, note, row);
-        else box.append(head, title, w1, w2, span, coverRow, muteRow, note, row);
+        if (shot) box.append(head, titleRow, note, row);
+        else box.append(head, titleRow, w1, w2, span, coverRow, muteRow, note, row);
         inner.append(box);
         if (!shot) show();
       }
