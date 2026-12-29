@@ -106,7 +106,7 @@ type Config struct {
 	// ClipsKills: every kill is a clip on this PC, never sent by itself.
 	ClipsKills   bool   `json:"clipsKills"`
 	ClipsShotKey string `json:"clipsShotKey,omitempty"`
-	// ClipsQuality: "" (the screen's own size, 60 FPS), "1080p60", "720p60"
+	// ClipsQuality: "" (the game's own size, 60 FPS), "1440p120", "1080p60"
 	// or "720p30". ClipsOffGames: games nothing records in, as clips name
 	// them ("league", "Contagion"). Both this PC's own.
 	ClipsQuality  string   `json:"clipsQuality,omitempty"`

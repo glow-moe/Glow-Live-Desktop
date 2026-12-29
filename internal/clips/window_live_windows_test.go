@@ -24,7 +24,7 @@ func TestLiveWindow(t *testing.T) {
 	m := New()
 	saved := make(chan Clip, 4)
 	m.OnSaved(func(c Clip) { saved <- c })
-	m.SetSettings(Settings{On: true, Before: 5, After: 2, Audio: true, KeySec: 6, Dir: os.Getenv("GLOW_CLIPS_DIR")})
+	m.SetSettings(Settings{On: true, Before: 5, After: 2, Audio: true, KeySec: 6, Dir: os.Getenv("GLOW_CLIPS_DIR"), Quality: os.Getenv("GLOW_CLIPS_QUALITY")})
 	m.SetTarget(proc.Target{Key: "fullscreen", PID: uint32(pid)})
 	tick := func(d time.Duration) {
 		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {

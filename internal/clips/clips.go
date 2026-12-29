@@ -17,7 +17,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +72,7 @@ type Settings struct {
 	Toast bool
 	// Kills: every kill is a clip too, not only the big plays (smallKill).
 	Kills bool
-	// Quality: "" (the screen's own size, 60 FPS), "1080p60", "720p60" or
+	// Quality: "" (the game's own size, 60 FPS) or one of Qualities, down to
 	// "720p30" (lighter for the PC and the disk). This PC's own, not synced.
 	Quality string
 	// OffGames: games nothing records in (Sam 12-15), each as a clip names
@@ -115,20 +117,32 @@ func (m *Manager) offLocked() bool {
 	return false
 }
 
-// Qualities are the picks for Settings.Quality.
-var Qualities = []string{"", "1080p60", "720p60", "720p30"}
-
-// qualityOf is a pick's height and frame rate (0: the screen's own).
-func qualityOf(q string) (height, fps int) {
-	switch q {
-	case "1080p60":
-		return 1080, 60
-	case "720p60":
-		return 720, 60
-	case "720p30":
-		return 720, 30
+// Qualities are the picks for Settings.Quality: a height, "p" and the frame
+// rate ("1440p120"), or for the game's own size the rate alone ("120"), with
+// "" for its 60.
+var Qualities = func() []string {
+	out := []string{""}
+	for _, h := range []string{"", "2160p", "1440p", "1080p", "720p"} {
+		for _, f := range []string{"120", "60", "30"} {
+			if h+f != "60" {
+				out = append(out, h+f)
+			}
+		}
 	}
-	return 0, 0
+	return out
+}()
+
+// qualityOf is a pick's height and frame rate (0: the game's own size, 60).
+func qualityOf(q string) (height, fps int) {
+	if !slices.Contains(Qualities, q) {
+		return 0, 0
+	}
+	if h, f, ok := strings.Cut(q, "p"); ok {
+		height, _ = strconv.Atoi(h)
+		q = f
+	}
+	fps, _ = strconv.Atoi(q)
+	return height, fps
 }
 
 // AudioDevice is a sound output or a mic, for the window's pickers.

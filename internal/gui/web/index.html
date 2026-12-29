@@ -572,8 +572,10 @@
                 <span class="gbin"><input class="sel" id="clips-maxgb" type="number" min="1" max="2000" step="1" inputmode="numeric" /> GB</span></div>
               <div class="srow"><span class="st"><b>Clips folder</b><small id="clips-dir" style="word-break:break-all"></small></span>
                 <span style="display:flex; gap:12px; flex:0 0 auto"><a href="#" id="clips-dir-change" class="slink" style="margin:0">Change</a><a href="#" id="clips-dir-reset" class="slink hide" style="margin:0; color:#9a7fa8">Default</a></span></div>
-              <div class="srow"><span class="st"><b>Quality</b><small>Lower is lighter on your PC and takes less space. A PC without a graphics card records 720p, 30 FPS.</small></span>
-                <select class="sel" id="clips-quality"><option value="">Your screen, 60 FPS</option><option value="1080p60">1080p, 60 FPS</option><option value="720p60">720p, 60 FPS</option><option value="720p30">720p, 30 FPS</option></select></div>
+              <div class="srow"><span class="st"><b>Size</b><small>For the clip on your PC. The one that goes up on glow is 720p. Smaller is lighter on your PC and takes less space.</small></span>
+                <select class="sel" id="clips-size"><option value="">Same as the game</option><option value="2160p">4K (2160p)</option><option value="1440p">2K (1440p)</option><option value="1080p">1080p</option><option value="720p">720p</option></select></div>
+              <div class="srow"><span class="st"><b>Frame rate</b><small>120 needs a game and a screen that go that fast, and takes more space. A PC without a graphics card records 720p, 30 FPS.</small></span>
+                <select class="sel" id="clips-fps"><option value="120">120 FPS</option><option value="60">60 FPS</option><option value="30">30 FPS</option></select></div>
               <h2 style="margin-top:20px">Games</h2>
               <p>Turn a game off and nothing records while it's open.</p>
               <div id="clips-games"></div>
@@ -1087,10 +1089,25 @@
         clipsConsent = c.clipsConsent === true;
         clipsRules = c.clipsRules === true;
         $("clips-keysec").value = String(c.clipsKeySec || 15);
-        $("clips-quality").value = c.clipsQuality || "";
+        {
+          // "1440p120", or the rate alone for the game's own size ("" is its 60).
+          const [, size, fps] = /^(\d+p)?(\d+)?$/.exec(c.clipsQuality || "") || [];
+          $("clips-size").value = size || "";
+          $("clips-fps").value = fps || "60";
+          // Bigger than the game changes nothing: say so, a second screen may be bigger.
+          const lines = Math.round(screen.height * devicePixelRatio);
+          for (const o of $("clips-size").options) {
+            const h = parseInt(o.value) || 0;
+            const big = h > 1080 && h > lines + 8;
+            o.textContent = o.textContent.split(" · ")[0] + (big ? " · bigger than this screen" : "");
+          }
+        }
         offGames = c.clipsOffGames || [];
       });
-      $("clips-quality").onchange = () => api("config", { clipsQuality: $("clips-quality").value });
+      $("clips-size").onchange = $("clips-fps").onchange = () => {
+        const q = $("clips-size").value + $("clips-fps").value;
+        api("config", { clipsQuality: q === "60" ? "" : q });
+      };
       // Games clips are off in (this PC's own list): the one open now, the ones
       // with clips, and the ones turned off.
       let offGames = [], lastClipGames = "";

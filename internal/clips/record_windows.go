@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,6 +72,10 @@ type encoder struct {
 	// ownSize: the frames never leave the GPU and this chain has no scaler,
 	// so it's only for the screen's own size.
 	ownSize bool
+	// Set by withQuality: the most lines to record (0: all), and the filter
+	// without its scaling, for a window that's scaled as it's grabbed.
+	tall      int
+	asGrabbed string
 }
 
 var encoders = []encoder{
@@ -89,11 +94,11 @@ var encoders = []encoder{
 }
 
 // withQuality is e at the member's pick (Settings.Quality): "" keeps the
-// screen's own size at 60 FPS; "1080p60", "720p60" and "720p30" scale down
-// on the CPU (the GPU's own scalers don't take the grab's frames on this
-// ffmpeg, tried 12-15 on NVENC; scaling cost under 1% of an 8-thread PC). A
-// screen smaller than the pick keeps its size. The CPU encoder stays at
-// 720p30 whatever is picked.
+// game's own size at 60 FPS. A game smaller than the pick keeps its size. A
+// window is made smaller by the GPU on its way in (grab); the whole screen on
+// the CPU (the GPU's own scalers don't take that grab's frames on this ffmpeg,
+// tried 12-15 on NVENC; it cost under 1% of an 8-thread PC). The CPU encoder
+// stays at 720p30 whatever is picked.
 func withQuality(e encoder, q string) encoder {
 	h, fps := qualityOf(q)
 	if e.name == cpuEncoder || (h == 0 && (fps == 0 || fps == e.fps)) {
@@ -103,13 +108,10 @@ func withQuality(e encoder, q string) encoder {
 	out.args = append([]string(nil), e.args...)
 	if fps != 0 && fps != e.fps {
 		out.fps = fps
-		for i := 0; i+1 < len(out.args); i++ {
-			if out.args[i] == "-g" {
-				out.args[i+1] = fmt.Sprint(2 * fps) // a keyframe every 2 seconds
-			}
-		}
+		setArg(out.args, "-g", fmt.Sprint(2*fps)) // a keyframe every 2 seconds
 	}
 	if h > 0 {
+		out.tall, out.asGrabbed = h, e.filter
 		scale := fmt.Sprintf(",scale=-2:'min(ih,%d)':flags=fast_bilinear", h)
 		if strings.Contains(e.filter, "hwdownload") {
 			out.filter = e.filter + scale
@@ -120,18 +122,105 @@ func withQuality(e encoder, q string) encoder {
 	return out
 }
 
+func setArg(args []string, name, value string) {
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == name {
+			args[i+1] = value
+		}
+	}
+}
+
+// maxWide is the widest picture every GPU's H.264 takes.
+const maxWide = 4096
+
+// sizeIn is what a window is recorded at: its own size, or smaller for the
+// pick or a very wide screen. Even, as the encoders want.
+func (e encoder) sizeIn(win proc.Window) (w, h int, smaller bool) {
+	w, h = win.W, win.H
+	if e.tall > 0 && h > e.tall {
+		w, h, smaller = w*e.tall/h, e.tall, true
+	}
+	if w > maxWide {
+		w, h, smaller = maxWide, h*maxWide/w, true
+	}
+	return w &^ 1, h &^ 1, smaller
+}
+
+// withRate gives a big or fast picture the bits it needs. 15 to 25 Mbit are
+// for 1080p60; twice the pixels a second take about 1.7 times that.
+func (e encoder) withRate(w, h int) encoder {
+	if e.name == cpuEncoder || w <= 0 || h <= 0 {
+		return e
+	}
+	more := math.Pow(float64(w)*float64(h)*float64(e.fps)/(1920*1080*60), 0.75)
+	if more <= 1 {
+		return e
+	}
+	e.args = append([]string(nil), e.args...)
+	setArg(e.args, "-b:v", fmt.Sprintf("%.0fM", 15*more))
+	setArg(e.args, "-maxrate", fmt.Sprintf("%.0fM", 25*more))
+	return e
+}
+
 // grab is the picture going in: the game's window, or (win nil) the whole
-// main screen. Even sizes, which the encoders want; a window that changes size
-// is fitted into the first one until the buffer follows (watchWindow).
+// main screen. A window that changes size is fitted into the first one until
+// the buffer follows (watchWindow).
 //
 // Twice the frames are asked for and half kept: Windows hands a window's
 // frames out on the screen's own beat, so asking a 144 Hz screen for 60 a
 // second gave 48 new ones (measured 12-29).
 func (e encoder) grab(win *proc.Window) string {
-	if win != nil {
-		return fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=0:width=-2:height=-2:resize_mode=scale_aspect,fps=%d%s[v]", win.HWND, 2*e.fps, e.fps, e.filter)
+	if win == nil {
+		return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
 	}
-	return fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=0%s[v]", e.fps, e.filter)
+	size, filter := "width=-2:height=-2", e.filter
+	if e.tall > 0 {
+		filter = e.asGrabbed
+	}
+	if w, h, smaller := e.sizeIn(*win); smaller {
+		size = fmt.Sprintf("width=%d:height=%d:scale_mode=bicubic", w, h)
+	}
+	return fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=0:%s:resize_mode=scale_aspect,fps=%d%s[v]", win.HWND, 2*e.fps, size, e.fps, filter)
+}
+
+// tryOrder is the encoders to try at a pick, best first, prefer (what worked
+// last time) before the others. A GPU that can't do 120 FPS does 60 before
+// it's left to the CPU.
+func tryOrder(prefer string, skip map[string]bool, quality string, win *proc.Window) []encoder {
+	tall, fps := qualityOf(quality)
+	picks := []string{quality}
+	if fps > 60 {
+		slower := ""
+		if tall > 0 {
+			slower = fmt.Sprintf("%dp60", tall)
+		}
+		picks = append(picks, slower)
+	}
+	var order []encoder
+	for n, q := range picks {
+		var at []encoder
+		for _, e := range encoders {
+			if skip[e.name] || (e.ownSize && tall > 0 && win == nil) || (e.name == cpuEncoder && n < len(picks)-1) {
+				continue
+			}
+			e = withQuality(e, q)
+			if win != nil {
+				w, h, _ := e.sizeIn(*win)
+				e = e.withRate(w, h)
+			} else if e.tall > 0 {
+				e = e.withRate(e.tall*16/9, e.tall)
+			} else {
+				e = e.withRate(1920, 1080)
+			}
+			if e.name == prefer {
+				at = append([]encoder{e}, at...)
+			} else {
+				at = append(at, e)
+			}
+		}
+		order = append(order, at...)
+	}
+	return order
 }
 
 // probe runs the encoder on a few real frames: the only sure way to know a
@@ -289,19 +378,7 @@ func (t tailWriter) Write(p []byte) (int, error) {
 func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, quality string, win *proc.Window) (recorder, error) {
 	var enc *encoder
 	var errs []string
-	order := make([]encoder, 0, len(encoders))
-	tall, _ := qualityOf(quality)
-	for _, e := range encoders {
-		if skip[e.name] || (e.ownSize && tall > 0) {
-			continue
-		}
-		e = withQuality(e, quality)
-		if e.name == prefer {
-			order = append([]encoder{e}, order...)
-		} else {
-			order = append(order, e)
-		}
-	}
+	order := tryOrder(prefer, skip, quality, win)
 	for i := range order {
 		if err := probe(ff, order[i], win); err != nil {
 			if errors.Is(err, errStill) {
@@ -324,7 +401,7 @@ func startRecorder(ff, prefer string, skip map[string]bool, pick soundPick, qual
 	}
 
 	if len(errs) > 0 {
-		applog.Printf("clips: %s it is; not taken here: %s", enc.name, strings.Join(errs, "; "))
+		applog.Printf("clips: %s at %d FPS it is; not taken here: %s", enc.name, enc.fps, strings.Join(errs, "; "))
 	}
 
 	// A buffer left by a run that didn't get to clean up (the app was killed,

@@ -31,8 +31,8 @@ func TestWithQuality(t *testing.T) {
 		t.Fatalf("the CPU encoder stays 720p30: %+v", g)
 	}
 	for _, q := range Qualities {
-		if h, _ := qualityOf(q); q != "" && h == 0 {
-			t.Errorf("%q has no size", q)
+		if h, f := qualityOf(q); q != "" && h == 0 && f == 0 {
+			t.Errorf("%q says nothing", q)
 		}
 	}
 }
@@ -75,10 +75,56 @@ func TestWindowGrab(t *testing.T) {
 	if !strings.Contains(g, "hwnd=7:max_framerate=120:") || !strings.Contains(g, ",fps=60,hwdownload") {
 		t.Fatalf("60 FPS window: %s", g)
 	}
-	if g := withQuality(encoders[0], "720p30").grab(&proc.Window{HWND: 7}); !strings.Contains(g, "max_framerate=60:") || !strings.Contains(g, ",fps=30,") {
+	if g := withQuality(encoders[0], "720p30").grab(&proc.Window{HWND: 7}); !strings.Contains(g, "max_framerate=60:") || !strings.Contains(g, ",fps=30[v]") {
 		t.Fatalf("30 FPS window: %s", g)
 	}
 	if g := encoders[0].grab(nil); !strings.HasPrefix(g, "ddagrab=") || strings.Contains(g, "gfxcapture") {
 		t.Fatalf("whole screen: %s", g)
+	}
+}
+
+func TestQualityPicks(t *testing.T) {
+	for q, want := range map[string][2]int{"": {0, 0}, "120": {0, 120}, "30": {0, 30}, "2160p120": {2160, 120}, "1440p60": {1440, 60}, "720p30": {720, 30}, "999p60": {0, 0}, "60": {0, 0}} {
+		if h, f := qualityOf(q); h != want[0] || f != want[1] {
+			t.Errorf("%q = %d, %d", q, h, f)
+		}
+	}
+	four := &proc.Window{HWND: 7, W: 3840, H: 2160}
+
+	// Smaller on the GPU, without the trip through memory.
+	g := withQuality(encoders[0], "1440p120").grab(four)
+	if !strings.Contains(g, "width=2560:height=1440") || !strings.Contains(g, "max_framerate=240:") || !strings.Contains(g, "fps=120[v]") {
+		t.Errorf("1440p120 of a 4K game: %s", g)
+	}
+	// Never bigger than the game.
+	if g := withQuality(encoders[0], "2160p60").grab(&proc.Window{HWND: 7, W: 1920, H: 1009}); !strings.Contains(g, "width=-2:height=-2") {
+		t.Errorf("made bigger: %s", g)
+	}
+	// A 5120 wide screen fits what every GPU takes.
+	if w, h, _ := encoders[0].sizeIn(proc.Window{W: 5120, H: 1440}); w != 4096 || h != 1152 {
+		t.Errorf("ultrawide: %dx%d", w, h)
+	}
+
+	order := tryOrder("AMD AMF", nil, "2160p120", four)
+	if order[0].name != "AMD AMF" || order[0].fps != 120 || order[len(order)-1].name != cpuEncoder {
+		t.Fatalf("order: %+v", order)
+	}
+	var at60, cpus int
+	for _, e := range order {
+		if e.fps == 60 {
+			at60++
+		}
+		if e.name == cpuEncoder {
+			cpus++
+		}
+	}
+	if at60 != len(encoders)-1 || cpus != 1 {
+		t.Errorf("%d tries at 60, %d on the CPU", at60, cpus)
+	}
+	if a := strings.Join(order[0].args, " "); !strings.Contains(a, "-b:v 71M") || !strings.Contains(a, "-maxrate 119M") || !strings.Contains(a, "-g 240") {
+		t.Errorf("4K120 bits: %s", a)
+	}
+	if a := strings.Join(tryOrder("", nil, "", &proc.Window{W: 1920, H: 1080})[0].args, " "); a != strings.Join(encoders[0].args, " ") {
+		t.Errorf("1080p60 changed: %s", a)
 	}
 }

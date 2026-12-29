@@ -4,6 +4,7 @@ package proc
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,6 +18,8 @@ var (
 	procIsIconic      = user32.NewProc("IsIconic")
 	procGetClientRect = user32.NewProc("GetClientRect")
 	procFindWindowExW = user32.NewProc("FindWindowExW")
+
+	procDwmGetWindowAttribute = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
 )
 
 // Under this a window is a splash or a dialog, not the game.
@@ -32,9 +35,27 @@ func WindowNow(hwnd uintptr) (Window, bool) {
 	w.Min = v != 0
 	var r rect
 	if v, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&r))); v != 0 {
-		w.W, w.H = int(r.right), int(r.bottom)
+		scale := realScale(hwnd)
+		w.W, w.H = int(float64(r.right)*scale), int(float64(r.bottom)*scale)
 	}
 	return w, true
+}
+
+// realScale is how many real pixels Windows shows this app as one, on a
+// screen set to 125% or more: it tells sizes smaller than they are to an app
+// that doesn't ask otherwise. The window manager always tells the real ones.
+func realScale(hwnd uintptr) float64 {
+	var told, real rect
+	if v, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&told))); v == 0 || told.right <= told.left {
+		return 1
+	}
+	const extendedFrameBounds = 9
+	if hr, _, _ := procDwmGetWindowAttribute.Call(hwnd, extendedFrameBounds, uintptr(unsafe.Pointer(&real)), unsafe.Sizeof(real)); hr != 0 {
+		return 1
+	}
+	// The two differ by a thin border as well: to the nearest quarter.
+	s := math.Round(float64(real.right-real.left)/float64(told.right-told.left)*4) / 4
+	return max(s, 1)
 }
 
 // windowPID is the process a window belongs to. A Store app's window belongs

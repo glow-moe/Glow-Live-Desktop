@@ -643,7 +643,7 @@ func make720(ff, src, out string, m mark, from, to float64, mute bool) error {
 		}
 		args = append(args, sound...)
 		args = append(args, enc...)
-		args = append(args, "-g", "120")
+		args = append(args, "-g", "120", "-fpsmax", "60")
 		if !mute {
 			args = append(args, loud...)
 			args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
