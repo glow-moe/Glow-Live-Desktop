@@ -275,6 +275,19 @@
       .cmenu button { all: unset; padding: 8px 12px; border-radius: 9px; font-size: 13px; font-weight: 700; color: #2a1736; cursor: pointer; }
       .cmenu button:hover { background: #fdf3fa; }
       .cmenu button.del { color: #c0607a; }
+      :focus-visible { outline: 2px solid #c58cff; outline-offset: 2px; }
+      /* ask(): the app's own yes or no. */
+      .ask { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(42, 23, 54, 0.4); }
+      .askbox { width: min(380px, 100%); max-height: 100%; overflow-y: auto; padding: 20px; border-radius: 20px; background: #fff; border: 1px solid #f3d9ef; box-shadow: 0 24px 60px -12px rgba(42, 23, 54, 0.5); }
+      .askh { font-size: 16px; font-weight: 800; line-height: 1.35; color: #2a1736; }
+      .askt { margin-top: 6px; font-size: 13px; line-height: 1.5; color: #7d6189; }
+      .askr { display: flex; gap: 8px; margin-top: 18px; }
+      .askr .btn { flex: 1; margin: 0; }
+      .askr .btn.del { background: #d6456b; }
+      html.dark .ask { background: rgba(0, 0, 0, 0.6); }
+      html.dark .askbox { background: #241b2d; border-color: #3d2c48; }
+      html.dark .askh { color: #f1e9fb; }
+      html.dark .askt { color: #c9b6d8; }
       .ctoast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); z-index: 90; padding: 10px 16px; border-radius: 999px; background: #2a1736; color: #fff; font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: 0.2s; }
       body:has(.player) .ctoast { top: 18px; bottom: auto; }
       .ctoast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -938,7 +951,7 @@
         toast(r && r.ok ? "Sent. Look in your channel." : (r && r.err) || "That didn't work.");
       };
       $("hook-clear").onclick = async () => {
-        if (!confirm("Stop sending your plays to that channel?")) return;
+        if (!(await ask("Stop sending your plays to that channel?", "", "Stop"))) return;
         const r = await api("prefs", { webhook: "" });
         if (r && r.ok) showHook(r.webhook);
         else toast((r && r.err) || "That didn't work.");
@@ -1340,6 +1353,23 @@
       let clipParts = {};
       const PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
 
+      // This is an app: nothing the browser underneath does on its own comes
+      // through. No right-click menu, reload, find, print or zoom, no page
+      // back, no second window from a link, no file dropped on it opened.
+      const APP_KEYS = /^(F3|F5|F7|F12|BrowserBack|BrowserForward|BrowserRefresh|BrowserSearch)$/;
+      const APP_CTRL = /^[rpfgsuojhdntlkeb+=_\-0]$/i;
+      document.addEventListener("keydown", (e) => {
+        if (APP_KEYS.test(e.key) || ((e.ctrlKey || e.metaKey) && !e.altKey && APP_CTRL.test(e.key)) || (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home"))) e.preventDefault();
+      }, true);
+      addEventListener("contextmenu", (e) => e.preventDefault());
+      addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+      for (const ev of ["dragstart", "dragover", "drop"]) addEventListener(ev, (e) => e.preventDefault());
+      for (const ev of ["mousedown", "mouseup"]) addEventListener(ev, (e) => { if (e.button > 2) e.preventDefault(); });
+      addEventListener("auxclick", (e) => e.preventDefault());
+      document.addEventListener("click", (e) => {
+        if ((e.ctrlKey || e.shiftKey || e.metaKey) && e.target.closest && e.target.closest("a")) e.preventDefault();
+      }, true);
+
       // Right-click on a card: the clip's actions in a small menu.
       function closeMenu() {
         const m = document.querySelector(".cmenu");
@@ -1365,6 +1395,45 @@
         const r = m.getBoundingClientRect();
         m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
         m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
+      }
+      // The app's own yes or no. Never confirm(), alert() or prompt(): those are
+      // the browser's, with this PC's address on top (web_test.go keeps them out).
+      function ask(head, text, yes) {
+        closeMenu();
+        return new Promise((done) => {
+          const was = document.activeElement;
+          const bg = el("div", "ask"), box = el("div", "askbox"), row = el("div", "askr");
+          box.setAttribute("role", "alertdialog");
+          box.setAttribute("aria-modal", "true");
+          box.setAttribute("aria-label", head);
+          const no = el("button", "btn ghost", "Cancel"), ok = el("button", "btn del", yes || "Delete");
+          const end = (answer) => {
+            document.removeEventListener("keydown", key, true);
+            bg.remove();
+            if (was && was.isConnected) was.focus({ preventScroll: true });
+            done(answer);
+          };
+          // Its keys are its own: Escape mustn't close the player behind it too.
+          const key = (e) => {
+            e.stopImmediatePropagation();
+            if (e.key === "Escape") end(false);
+            if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+              e.preventDefault();
+              (document.activeElement === no ? ok : no).focus();
+            }
+          };
+          document.addEventListener("keydown", key, true);
+          no.onclick = () => end(false);
+          ok.onclick = () => end(true);
+          bg.onclick = (e) => { if (e.target === bg) end(false); };
+          row.append(no, ok);
+          box.append(el("div", "askh", head));
+          if (text) box.append(el("div", "askt", text));
+          box.append(row);
+          bg.append(box);
+          document.body.append(bg);
+          no.focus();
+        });
       }
       // A note for a moment at the bottom of the window ("Copied").
       function toast(text) {
@@ -1663,7 +1732,7 @@
       document.addEventListener("keydown", (e) => {
         const side = e.key === "ArrowLeft" ? "prev" : e.key === "ArrowRight" ? "next" : "";
         const p = side && document.querySelector(".player");
-        if (!p || document.fullscreenElement || p.querySelector(".popts")) return;
+        if (!p || document.fullscreenElement || p.querySelector(".popts") || document.querySelector(".ask")) return;
         e.preventDefault();
         e.stopPropagation();
         const b = p.querySelector(".pstep." + side);
@@ -1683,6 +1752,7 @@
         // Their own title (glow's word filter checks it when it goes up).
         const title = el("input", "sel potitle");
         title.maxLength = 60;
+        title.autocomplete = "off";
         title.placeholder = c.title && c.title !== "Clip" && c.title !== "Screenshot" ? c.title : "Give it a title (optional)";
         title.value = was.title || "";
         const span = el("span", "pospan");
@@ -1823,7 +1893,7 @@
         const ids = [...cf.picked];
         const up = lastAll.filter((c) => ids.includes(c.id) && c.posted).length;
         const favs = lastAll.filter((c) => ids.includes(c.id) && c.fav).length;
-        if (!confirm(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC? This can't be undone.` + (up ? " The ones on glow stay on glow." : "") + (favs ? ` ${favs === 1 ? "One of them is a favorite." : favs + " of them are favorites."}` : ""))) return;
+        if (!(await ask(`Delete ${ids.length === 1 ? "this one" : ids.length + " of them"} from this PC?`, "This can't be undone." + (up ? " The ones on glow stay on glow." : "") + (favs ? ` ${favs === 1 ? "One of them is a favorite." : favs + " of them are favorites."}` : "")))) return;
         await deleteMany(ids);
       };
       // A match's name and line (clips/matches.go): only what the game told.
@@ -1844,7 +1914,7 @@
         const go = mine.filter((c) => !c.fav), favs = mine.length - go.length;
         if (!go.length) return toast("Only favorites here. They stay until you delete them one by one.");
         const up = go.filter((c) => c.posted).length;
-        if (!confirm(`Delete ${clipCount(go.length)} of this match from this PC? This can't be undone.` + (favs ? ` ${favs === 1 ? "Your favorite stays." : "Your " + favs + " favorites stay."}` : "") + (up ? " The ones on glow stay on glow." : ""))) return;
+        if (!(await ask(`Delete ${clipCount(go.length)} of this match from this PC?`, "This can't be undone." + (favs ? ` ${favs === 1 ? "Your favorite stays." : "Your " + favs + " favorites stay."}` : "") + (up ? " The ones on glow stay on glow." : "")))) return;
         if (!favs) cf.match = "";
         await deleteMany(go.map((c) => c.id));
       }
@@ -1853,7 +1923,7 @@
         const week = Date.now() - 7 * 864e5;
         const old = lastAll.filter((c) => !c.posted && !c.post && !c.fav && c.at < week).map((c) => c.id);
         if (!old.length) return toast("Nothing to clean up. Everything here is from this week, on glow or a favorite.");
-        if (!confirm(`Delete ${old.length === 1 ? "1 clip" : old.length + " clips and screenshots"} you never posted that are over a week old? This can't be undone.`)) return;
+        if (!(await ask(`Clean up ${old.length === 1 ? "1 old clip" : old.length + " old clips and screenshots"}?`, "Over a week old and never posted. Favorites stay. This can't be undone."))) return;
         await deleteMany(old);
       };
       async function loadClips(force) {
@@ -2007,7 +2077,7 @@
           m.push(["Post to glow", async () => { openLocal(c); postOptions(c); }]);
         if (c.posted && c.posted.private) m.push(["Publish", act("publish", id)]);
         if (c.posted && !c.posted.private) m.push(["Open on glow", act("open-post", id)]);
-        m.push(["Delete", async () => { if (confirm("Delete this clip from your PC?")) await act("delete", id)(); }, "del"]);
+        m.push(["Delete", async () => { if (await ask(c.kind === "shot" ? "Delete this screenshot from your PC?" : "Delete this clip from your PC?", "This can't be undone.")) await act("delete", id)(); }, "del"]);
         return m;
       }
 
@@ -2087,8 +2157,8 @@
           const line = [c.game, c.pinned ? "pinned, stays up" : left(c.expires), views].filter(Boolean).join(" · ");
           const menu = () =>
             c.published
-              ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], [pinLabel, pinAct], ["Take down", async () => { if (confirm(shot ? "Take this screenshot down from glow?" : "Take this clip down from glow?")) await glowAct("glow-remove")(); }, "del"]]
-              : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (confirm(shot ? "Delete this screenshot from glow?" : "Delete this clip from glow?")) await glowAct("glow-remove")(); }, "del"]];
+              ? [["Copy share link", async () => { toast((await copyText(c.link)) ? "Link copied. Discord plays it right in the chat." : "Couldn't copy it."); }], [pinLabel, pinAct], ["Take down", async () => { if (await ask(shot ? "Take this screenshot down from glow?" : "Take this clip down from glow?", "", "Take down")) await glowAct("glow-remove")(); }, "del"]]
+              : [["Publish", glowAct("glow-publish")], ["Delete from glow", async () => { if (await ask(shot ? "Delete this screenshot from glow?" : "Delete this clip from glow?", "This can't be undone.")) await glowAct("glow-remove")(); }, "del"]];
           const badge = c.status === "review" ? ["wait", "In review"] : c.status === "held" ? ["wait", "Hidden"] : c.pinned ? ["up", "Pinned"] : c.published ? ["up", "Up"] : ["wait", "Waiting"];
           const what = c.status === "review" ? "In review · your first posts get a quick look first · " : c.status === "held" ? "Hidden for now · a few people reported it · " : c.published ? "On glow · " : "Waiting for you · only you see it · ";
           opens[i] = () => openPlayer({ src, img: shot ? img : "", title: c.title || (shot ? "Screenshot" : "Clip"), line: what + line, acts, prev: opens[i - 1], next: opens[i + 1] });
