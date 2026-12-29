@@ -6,7 +6,7 @@ and gets cleared.
 
 - When a game ends with clips, the app opens on Clips right away instead of showing a notice.
 - Opening a newer download while the app runs now replaces it, instead of bringing the old one back.
-- Linking: a Cancel under "Waiting for browser…", so a closed or lost glow.moe page doesn't leave you stuck; Link with browser starts a new one.
+- Linking: a Cancel under "Waiting for browser", so a closed or lost glow.moe page doesn't leave you stuck; Link with browser starts a new one.
 - Opened from a download, the app comes up on screen and in front instead of only in the tray.
 - Java Minecraft (and Lunar, Badlion, Feather, LabyMod) counts as a game: F8 clips work there and it shows as Minecraft. On SplitCraft, SplitCraft's own card stays.
 - Clips in any game that fills the screen, even one the app doesn't know (Epic, Xbox, EA, Ubisoft games, emulators): F8 works, nothing goes to your page or Discord for it.
@@ -29,3 +29,8 @@ and gets cleared.
 - Clips: when you post one, Tab writes its own title in the box so you can add to it.
 - Clips: looking at another window during VALORANT doesn't start the recording over anymore.
 - The app speaks 19 languages. Turkish and Spanish open by themselves if your PC is in them, the rest are in the globe at the top of the window.
+- Clips are sorted by match, with your score and result for League. Star one and it never gets cleaned up.
+- Clips record only the game's window, so your desktop and other windows stay out of them.
+- Clips > Recording: pick the size (up to 4K) and the frame rate (up to 120).
+- Roblox: clips carry the name of the game you were in and a small Roblox mark.
+- The clip player fills the screen and takes the clip's own shape, with arrows to the next and the one before.
